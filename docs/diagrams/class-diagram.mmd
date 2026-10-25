@@ -1,0 +1,141 @@
+classDiagram
+    direction TB
+    namespace HienCo {
+        class LoginActivity {
+            -ActivityLoginBinding binding
+            -SessionViewModel session
+            +onCreate(Bundle)
+            -login()
+        }
+        class FirebaseAuth {
+            <<FirebaseSDK>>
+            +signInWithEmailAndPassword()
+        }
+        class MainActivity {
+            -SessionViewModel session
+            -NavController nav
+            -render(State)
+        }
+        class SessionViewModel {
+            +state() LiveData
+            +signIn(email, password)
+            +resume()
+            +signOut()
+        }
+        class AuthRepository {
+            -long generation
+            -String expectedUid
+            +state() LiveData
+            +signIn(email, password)
+            +resume()
+            +signOut()
+        }
+        class ApiClient {
+            +me(token) Task
+        }
+        class UserProfile {
+            +String uid
+            +String role
+            +String status
+        }
+        class ScreenNavigator {
+            +allowed(profile, destination) boolean
+        }
+        class SessionFragments {
+            <<Home_Officer_Profile_Services_History>>
+            +onViewCreated()
+            +onDestroyView()
+        }
+        class Settings {
+            +str project_id
+            +str mode
+            +from_env() Settings
+        }
+        class SessionResponse {
+            <<Pydantic>>
+            +str uid
+            +CUSTOMER_or_OFFICER role
+            +ACTIVE status
+        }
+        class SecurityModule {
+            <<module_security_py>>
+            +principal(request, bearer) dict
+            +officer(principal) dict
+        }
+        class DatabaseModule {
+            <<module_database_py>>
+            +connect(settings) app_and_db
+        }
+        class MainModule {
+            <<module_main_py>>
+            +lifespan(app)
+            +prevent_profile_cache(request)
+        }
+        class UsersRouter {
+            <<module_routers_users_py>>
+            +me(principal) SessionResponse
+        }
+    }
+    LoginActivity --> SessionViewModel
+    MainActivity --> SessionViewModel
+    MainActivity --> ScreenNavigator
+    MainActivity --> SessionFragments : NavHost
+    SessionFragments --> SessionViewModel
+    SessionFragments --> ScreenNavigator
+    SessionViewModel --> AuthRepository
+    AuthRepository --> FirebaseAuth
+    AuthRepository --> ApiClient
+    AuthRepository --> UserProfile
+    MainModule --> Settings
+    MainModule --> DatabaseModule : lifespan
+    MainModule --> UsersRouter : include_router
+    UsersRouter --> SecurityModule : Depends
+    UsersRouter --> SessionResponse : response_model
+    SecurityModule --> DatabaseModule : db trong app.state
+
+    namespace DuKien {
+        class TransactionViewModel {
+            +createOperation()
+            +confirm()
+            +queryStatus()
+        }
+        class TransactionRepository {
+            +createOperation()
+            +confirmOperation()
+            +getHistory()
+        }
+        class MoneyOperation {
+            +String operationId
+            +String payloadHash
+            +String state
+        }
+        class BankAccount {
+            +String accountId
+            +String ownerUid
+            +long balanceVnd
+            +long reservedVnd
+        }
+        class TransactionRecord {
+            +String transactionId
+            +long amountVnd
+            +String status
+        }
+        class TransactionServiceModule {
+            <<planned_service_module>>
+            +create_draft()
+            +confirm_atomic()
+            +get_status()
+        }
+    }
+    TransactionViewModel ..> TransactionRepository
+    TransactionRepository ..> ApiClient
+    TransactionRepository ..> MoneyOperation
+    TransactionRepository ..> BankAccount
+    TransactionRepository ..> TransactionRecord
+    ApiClient ..> TransactionServiceModule : API qua router du kien
+    TransactionServiceModule ..> SecurityModule
+    TransactionServiceModule ..> DatabaseModule
+
+    note for LoginActivity "Hiện có: Firebase → /me → shell theo role; không mặc định role khi thiếu profile. SessionFragments là nhóm năm Fragment thật, chưa có nghiệp vụ tài chính."
+    note for MainModule "Các node có stereotype module là module Python, không phải class đã được tạo. HealthResponse / OfficerCheckResponse cũng đã có trong schemas.py."
+    note for TransactionServiceModule "Toàn bộ namespace DuKien là thiết kế; không có source nghiệp vụ tương ứng ở baseline."

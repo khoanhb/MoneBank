@@ -1,0 +1,57 @@
+sequenceDiagram
+    autonumber
+    actor KH as Khách hàng
+    participant UI as Android dự kiến
+    participant API as Router / security
+    participant S as Transaction service dự kiến
+    participant DB as Firestore
+    participant W as Worker dự kiến
+    participant P as DemoBank API dự kiến
+    Note over KH,P: Thiết kế trước triển khai nghiệp vụ. tiền thử, không phải chức năng đã nghiệm thu
+    KH->>UI: Chọn nguồn / đích / tiền
+    UI->>API: POST operation + Bearer token + Idempotency-Key
+    API->>DB: Xác minh UID, đọc role/status và quyền nguồn
+    API->>S: Principal tin cậy + payload
+    S->>DB: Tạo draft bất biến + hash + deadline
+    DB-->>S: Draft đã lưu
+    S-->>API: operationId + review + yêu cầu xác thực
+    API-->>UI: operationId + review + yêu cầu xác thực
+    KH->>UI: Mã từ app TOTP riêng. selfie mới nếu server yêu cầu
+    UI->>API: Confirm cùng operationId + OTP + proof
+    API->>S: UID đã verify. không tin amount/role từ UI
+    rect rgb(232, 242, 255)
+        Note over S,DB: Một Firestore transaction: mọi read trước write, không gọi provider bên trong
+        S->>DB: Đọc operation, user, factor, nguồn/đích, proof
+        alt operation đã SUCCEEDED
+            DB-->>S: Trả transaction cũ. không trừ tiền / dùng OTP lại
+        else OTP/proof/quyền/số dư không hợp lệ
+            S-->>API: Reject. không đổi tiền
+            Note over S,DB: Attempt sai được lưu có kiểm soát. không write rồi throw làm rollback attempt
+        else Chuyển nội bộ hợp lệ
+            S->>DB: Consume counter/proof + debit/credit + entries + SUCCEEDED
+        else Chuyển DemoBank hợp lệ
+            S->>DB: Consume auth + reserve tiền + PENDING_EXTERNAL + outbox
+        end
+    end
+    API-->>UI: Success / rejected / pending theo trạng thái server
+    opt Nhánh DemoBank: xử lý ngoài transaction
+        W->>DB: Đọc outbox pending
+        W->>P: transferId + payload hash + HMAC / timestamp
+        P->>P: SQLite atomic: nhận đúng một lần theo transferId
+        alt Đối tác xác nhận thành công
+            P-->>W: SUCCEEDED hoặc kết quả cũ cùng payload
+            W->>DB: Atomic settle debit + release reserve + ledger
+        else Từ chối chắc chắn chưa nhận tiền
+            P-->>W: REJECTED
+            W->>DB: Release reserve + FAILED
+        else Timeout / mất response
+            W->>DB: Giữ PENDING. lên lịch đối soát cùng transferId
+            W->>P: Query trạng thái trước retry
+        end
+    end
+    opt UI mất response hoặc process restart
+        UI->>API: GET trạng thái cùng operationId
+        API->>DB: Đọc kết quả bền vững
+        DB-->>API: Kết quả đã lưu
+        API-->>UI: Kết quả đã lưu. không tự sinh key/lệnh mới
+    end

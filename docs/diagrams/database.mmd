@@ -1,0 +1,195 @@
+---
+title: "MoneBank — mô hình dữ liệu dự kiến, quan hệ logic không phải SQL FK"
+---
+erDiagram
+    direction TB
+    FIREBASE_IDENTITY ||--o| USER : "uid — hồ sơ có thể chưa được cấp"
+    USER |o--o{ BANK_ACCOUNT : "KH sở hữu; account hệ thống không có owner KH"
+    BANK_ACCOUNT ||--|| ACCOUNT_NUMBER : "số tài khoản duy nhất"
+    BANK_ACCOUNT ||--o| SAVINGS_CONTRACT : "chỉ account SAVING"
+    BANK_ACCOUNT ||--o| LOAN_CONTRACT : "chỉ account MORTGAGE"
+    LOAN_CONTRACT ||--o{ INSTALLMENT : "lịch trả đã chốt"
+    POLICY ||--o{ SAVINGS_CONTRACT : "snapshot version"
+    USER ||--o{ OPERATION : "ownerUid"
+    OPERATION ||--o| TRANSACTION : "chỉ sau xác thực hợp lệ"
+    TRANSACTION ||--o{ ENTRY : "0 khi pending, đối ứng khi settle"
+    BANK_ACCOUNT ||--o{ ENTRY : "tài khoản đối ứng"
+    USER ||--o| SECURITY_FACTOR : "factor TOTP"
+    USER ||--o{ KYC_CASE : "ownerUid"
+    OPERATION ||--o{ BIOMETRIC_PROOF : "ràng buộc payload và version"
+    KYC_CASE ||--o{ BIOMETRIC_PROOF : "mẫu đã được duyệt"
+    USER ||--o{ ORDER : "đơn của user"
+    ORDER |o--o| TRANSACTION : "giao dịch thanh toán của đơn"
+    USER ||--o{ BILL : "hóa đơn fixture của user"
+    CATALOG ||--o{ ORDER : "mặt hàng / suất phim"
+    TRANSACTION ||--o| OUTBOX : "chuyển bên ngoài"
+    USER ||--o{ PROVISIONING_REQUEST : "nhân viên thực hiện"
+    USER |o--o{ AUDIT_EVENT : "actor đã xác minh hoặc hệ thống"
+
+    FIREBASE_IDENTITY {
+        string uid PK "Firebase Auth, ngoài Firestore"
+        string email "không lưu password trong DB"
+    }
+    USER {
+        string uid PK "users"
+        string role "CUSTOMER hoặc OFFICER"
+        string status "ACTIVE hoặc khóa"
+        string displayName
+        string phone
+        string contactAddress
+    }
+    BANK_ACCOUNT {
+        string accountId PK "accounts"
+        string ownerUid "null cho tài khoản hệ thống"
+        string type "CHECKING SAVING MORTGAGE"
+        string status
+        int balanceVnd "VND integer"
+        int reservedVnd "0 <= reserved <= balance"
+    }
+    ACCOUNT_NUMBER {
+        string accountNumber PK "accountNumbers doc ID unique"
+        string accountId
+    }
+    SAVINGS_CONTRACT {
+        string accountId PK "savingsContracts"
+        int principalVnd
+        string policyVersion
+        int annualRateBps
+        date maturityDate
+    }
+    LOAN_CONTRACT {
+        string accountId PK "loanContracts"
+        int outstandingVnd
+        int annualRateBps
+        string cycle "MONTHLY hoặc FORTNIGHTLY"
+        date startDate
+    }
+    INSTALLMENT {
+        string installmentId PK "loanContracts/id/installments"
+        date dueDate
+        int principalDueVnd
+        int interestDueVnd
+        int paidVnd
+    }
+    POLICY {
+        string versionId PK "policies — bất biến"
+        string kind
+        int annualRateBps
+        timestamp effectiveFrom
+    }
+    OPERATION {
+        string operationId PK "operations"
+        string ownerUid
+        string idempotencyKeyHash
+        string payloadHash
+        string state
+        timestamp expiresAt
+    }
+    TRANSACTION {
+        string transactionId PK "transactions"
+        string operationId
+        array participantUids
+        int amountVnd
+        string status
+        string providerRef
+    }
+    ENTRY {
+        string entryId PK "transactions/id/entries"
+        string accountId
+        string side "DEBIT hoặc CREDIT"
+        int amountVnd
+        int balanceAfterVnd
+    }
+    SECURITY_FACTOR {
+        string uid PK "securityFactors — server only"
+        string encryptedTotpSecret
+        bool confirmed
+        int lastUsedCounter
+        int failedAttempts
+        timestamp lockedUntil
+    }
+    KYC_CASE {
+        string caseId PK "kycCases"
+        string ownerUid
+        string state
+        string documentFileId
+        string portraitFileId
+        string reviewedBy
+    }
+    BIOMETRIC_PROOF {
+        string proofId PK "biometricProofs"
+        string operationId
+        string payloadHash
+        string kycVersion
+        timestamp expiresAt
+        timestamp consumedAt
+    }
+    ORDER {
+        string orderId PK "orders"
+        string ownerUid
+        string itemRef
+        string payMethod "INTERNAL hoặc VNPAY"
+        int amountVnd
+        string state
+    }
+    BILL {
+        string billId PK "bills — nhà cung cấp mô phỏng"
+        string ownerUid
+        string utilityType
+        int amountVnd
+        string state
+    }
+    CATALOG {
+        string itemId PK "catalog — phim mô phỏng"
+        int priceVnd
+        int capacity
+        int reservedQty
+        int soldQty
+    }
+    OUTBOX {
+        string transferId PK "outbox — worker server"
+        string requestHash
+        string state
+        int attempts
+        timestamp nextRetryAt
+    }
+    PROVISIONING_REQUEST {
+        string requestId PK "provisioningRequests"
+        string officerUid
+        string desiredUid
+        string state
+        string accountId
+    }
+    AUDIT_EVENT {
+        string eventId PK "auditEvents"
+        string actorUid
+        string action
+        string reason
+        timestamp createdAt
+    }
+    BRANCH {
+        string branchId PK "branches — chi nhánh giả định"
+        string name
+        float lat
+        float lon
+        bool active
+    }
+    DEMOBANK_ACCOUNT ||--o{ DEMOBANK_INCOMING : "SQLite riêng, không FK sang Firestore"
+    DEMOBANK_INCOMING ||--|| DEMOBANK_ENTRY : "transferId unique"
+    DEMOBANK_ACCOUNT {
+        string accountNumber PK
+        int balanceVnd
+        string status
+    }
+    DEMOBANK_INCOMING {
+        string transferId PK
+        string payloadHash
+        int amountVnd
+        string status
+    }
+    DEMOBANK_ENTRY {
+        string transferId PK
+        string accountNumber
+        int amountVnd
+        string side
+    }

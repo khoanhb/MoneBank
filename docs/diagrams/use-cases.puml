@@ -1,0 +1,90 @@
+@startuml
+!pragma layout smetana
+left to right direction
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam packageStyle rectangle
+' Người que UML cho các tác nhân.
+skinparam actorStyle stickman
+title MoneBank — thiết kế use case ban đầu
+
+actor "Khách hàng" as Customer
+actor "Nhân viên" as Officer
+actor "Firebase Auth" as Auth
+actor "DemoBank\n(mô phỏng)" as Demo
+actor "VNPay\n(sandbox)" as Pay
+actor "HeiGIT" as Routing
+actor "Ollama local" as Model
+
+rectangle "MoneBank" {
+    package "Phiên và dữ liệu" {
+        usecase "Đăng nhập / đăng xuất\nAUTH01, ROLE01" as Session
+        usecase "Xem / sửa liên hệ\nPROFILE01" as Profile
+        usecase "Xem tài khoản / lịch sử\nACC01, HIST01" as Accounts
+        usecase "Tạo khách hàng / mở tài khoản\nSTAFF01" as Provision
+        usecase "Hỗ trợ sửa hồ sơ có audit\nSTAFF02" as Support
+    }
+    package "Tiền thử và dịch vụ — dự kiến" {
+        usecase "Chuyển nội bộ\nTX01" as Transfer
+        usecase "Chuyển DemoBank\nTX02" as External
+        usecase "Nạp / rút mô phỏng\nCASH01" as Cash
+        usecase "Mở / tất toán tiết kiệm; trả vay\nSAV01, LOAN01" as Products
+        usecase "Thanh toán điện / nước / điện thoại / phim\nUTIL01–03" as Utilities
+        usecase "Checkout VNPay + nhận IPN\nPAY01" as Checkout
+        usecase "Xác nhận giao dịch bằng TOTP\nSEC01" as Totp
+        usecase "Selfie mới cho giao dịch lớn\nSEC02" as Face
+    }
+    package "Định danh và hỗ trợ — dự kiến" {
+        usecase "Gửi bằng chứng KYC\nKYC01" as KycSubmit
+        usecase "Xét duyệt KYC\nKYC01" as KycReview
+        usecase "Tạo version chính sách lãi\nSAV02" as Policy
+        usecase "Vị trí + tuyến đi bộ ngắn nhất\nMAP01–02" as Map
+        usecase "Hỏi AI + mở action hợp lệ\nCHAT01" as Chat
+    }
+}
+
+Customer --> Session
+Officer --> Session
+Auth --> Session
+Customer --> Profile
+Customer --> Accounts
+Officer --> Provision
+Officer --> Support
+Customer --> Transfer
+Customer --> External
+Customer --> Cash
+Customer --> Products
+Customer --> Utilities
+Customer --> KycSubmit
+Officer --> KycSubmit : hỗ trợ
+Officer --> KycReview
+Officer --> Policy
+Customer --> Map
+Customer --> Chat
+Demo --> External
+Pay --> Checkout
+Routing --> Map
+Model --> Chat
+
+Transfer ..> Totp : <<include>>
+External ..> Totp : <<include>>
+Cash ..> Totp : <<include>>
+Products ..> Totp : <<include>>
+Utilities ..> Totp : <<include>>
+Checkout ..> Totp : <<include>>
+Face ..> Totp : <<extend>>\n[server yêu cầu cho operation lớn]
+Checkout ..> Utilities : <<extend>>\n[đơn phim chọn VNPAY]
+
+note bottom of Session
+  Luồng nghiệp vụ cần phiên đã được backend xác minh.
+  Không include Đăng nhập vào mọi use case.
+  Không có tự đăng ký nhân viên hoặc sửa số dư trực tiếp.
+end note
+legend bottom
+  Bản thiết kế theo mã yêu cầu; các use case chưa phải tất cả đã triển khai.
+  Hiện có: Android sign-in baseline và API kiểm token/role trên emulator.
+  TOTP, KYC, tiền, provider, map/chat: thiết kế dự kiến.
+  Google Play chưa đáp ứng; biểu đồ không khẳng định đã phát hành.
+endlegend
+@enduml

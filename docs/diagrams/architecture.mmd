@@ -1,0 +1,56 @@
+flowchart TB
+    subgraph DEVICE["Thiết bị Android — Java / XML / ViewBinding"]
+        LOGIN["LoginActivity — hiện có\nvalidation + loading/retry/logout"]
+        SDK["Firebase Auth SDK"]
+        TEST["BankingFlowTest — hiện có source\nbài thử đầu cuối có opt-in"]
+        UI["MainActivity / guarded NavHost / Fragment\nmenu KH/NV — chỉ shell, chưa nghiệp vụ"]
+        SESSION["SessionViewModel → AuthRepository\ngeneration / UID / token expiry\nApiClient → /me"]
+        LOGIN --> SESSION --> SDK
+        UI --> SESSION
+    end
+
+    subgraph SERVER["Backend demo — máy chạy Python"]
+        API["FastAPI main.py — hiện có\n/health · /me · /officer/check"]
+        GUARD["security.py — hiện có\nverify token + revoked/disabled\nđọc role/status từ DB"]
+        ADMIN["database.py — hiện có\nFirebase Admin / ADC hoặc emulator"]
+        ENGINE["Dự kiến: services/\noperation / ledger / TOTP / KYC"]
+        FILES["Dự kiến: file ảnh + ONNX local\nngoài Git, truy cập qua API có quyền"]
+        INTEGRATION["Dự kiến: integration_service\nprovider ngoài DB transaction"]
+        API --> GUARD --> ADMIN
+        API -.-> ENGINE
+        ENGINE -.-> FILES
+        ENGINE -.-> INTEGRATION
+    end
+
+    subgraph GOOGLE["Ranh tin cậy Firebase"]
+        AUTH["Firebase Authentication\nEmail/Password; app chính đã đăng ký"]
+        CLOUD["Firestore Standard / Spark\nSingapore — Auth/API/DB đã kiểm\nclient read/write bị chặn"]
+        RULES["firestore.rules: deny client\nkhông thay thế IAM / quyền API"]
+        EMU["Auth + Firestore emulator\nproject demo-monebank-test\nchỉ dữ liệu thử, loopback"]
+        RULES --- CLOUD
+    end
+
+    SESSION -- "ID token / Bearer; role/status server" --> API
+    SDK --> AUTH
+    TEST --> EMU
+    TEST --> API
+    ADMIN --> EMU
+    GUARD -- "verify ID token cloud" --> AUTH
+    ADMIN -- "ADC + IAM: cloud mode" --> CLOUD
+    SDK -. "client đọc/ghi DB: DENY" .-> RULES
+
+    subgraph PARTNER["Tích hợp dự kiến — chưa phải luồng app đã chạy"]
+        DEMO["DemoBank — process API riêng\nSQLite: accounts / incomingTransfers / entries"]
+        PAY["VNPay sandbox\nHTTPS IPN → kiểm chữ ký + idempotency"]
+        ROUTE["HeiGIT\nfoot-walking + shortest; key ở server"]
+        LLM["Ollama local\ntext + action allowlist, không tự giao dịch"]
+    end
+    INTEGRATION -. "HMAC / transferId / đối soát" .-> DEMO
+    INTEGRATION -. "checkout / IPN" .-> PAY
+    INTEGRATION -.-> ROUTE
+    INTEGRATION -.-> LLM
+
+    classDef present fill:#e8f2ff,stroke:#255c99,color:#152d49;
+    classDef planned fill:#f5f5f5,stroke:#7a8591,stroke-dasharray:5 4,color:#263544;
+    class LOGIN,UI,SESSION,SDK,TEST,API,GUARD,ADMIN,AUTH,EMU,RULES,CLOUD present;
+    class ENGINE,FILES,INTEGRATION,DEMO,PAY,ROUTE,LLM planned;

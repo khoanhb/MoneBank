@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical">
+    <ProgressBar android:id="@+id/progressSession" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:layout_gravity="center" />
+    <TextView android:id="@+id/tvSessionMessage" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:padding="24dp" android:text="@string/profile_loading"
+        android:accessibilityLiveRegion="polite" />
+    <Button android:id="@+id/btnRetry" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="48dp" android:text="@string/action_retry" android:visibility="gone" />
+    <LinearLayout android:id="@+id/shell" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical"
+        android:visibility="gone">
+        <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            app:title="@string/app_name" />
+        <androidx.fragment.app.FragmentContainerView android:id="@+id/navHost"
+            android:name="androidx.navigation.fragment.NavHostFragment"
+            android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            app:defaultNavHost="true" />
+        <com.google.android.material.bottomnavigation.BottomNavigationView android:id="@+id/navigation"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            app:labelVisibilityMode="labeled" />
+    </LinearLayout>
+    <Button android:id="@+id/btnLogout" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="48dp" android:text="@string/action_logout" />
+</LinearLayout>

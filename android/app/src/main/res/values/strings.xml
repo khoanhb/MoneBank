@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_name">MoneBank</string>
+    <string name="login_title">Đăng nhập MoneBank</string>
+    <string name="email_label">Email</string>
+    <string name="email_hint">Nhập email của bạn</string>
+    <string name="password_label">Mật khẩu</string>
+    <string name="password_hint">Nhập mật khẩu</string>
+    <string name="login_button">Đăng nhập</string>
+    <string name="email_required">Bạn cần nhập email.</string>
+    <string name="email_invalid">Email chưa đúng định dạng.</string>
+    <string name="password_required">Bạn cần nhập mật khẩu.</string>
+    <string name="login_loading">Đang đăng nhập…</string>
+    <string name="login_failed">Không đăng nhập được. Hãy kiểm tra email, mật khẩu và kết nối mạng.</string>
+    <string name="login_help">Đăng nhập để kiểm tra hồ sơ và quyền truy cập.</string>
+    <string name="profile_loading">Đang tải hồ sơ…</string>
+    <string name="profile_denied">Hồ sơ chưa được cấp quyền hoặc đã bị khóa. Vui lòng liên hệ nhân viên.</string>
+    <string name="backend_unavailable">Chưa kiểm tra được hồ sơ. Kiểm tra kết nối rồi thử lại.</string>
+    <string name="session_expired">Phiên đã hết hiệu lực. Vui lòng đăng nhập lại.</string>
+    <string name="action_retry">Thử lại</string>
+    <string name="action_logout">Đăng xuất</string>
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_services">Dịch vụ</string>
+    <string name="nav_history">Lịch sử</string>
+    <string name="nav_profile">Hồ sơ</string>
+    <string name="nav_officer">Công việc</string>
+    <string name="home_shell">Đã xác nhận phiên khách hàng. Chức năng tài khoản sẽ được bổ sung sau.</string>
+    <string name="services_shell">Các dịch vụ thanh toán chưa được triển khai.</string>
+    <string name="history_shell">Chức năng lịch sử giao dịch chưa được triển khai.</string>
+    <string name="officer_shell">Đã xác nhận phiên nhân viên. Chức năng quản lý khách hàng sẽ được bổ sung sau.</string>
+    <string name="profile_session">UID: %1$s\nVai trò: %2$s\nTrạng thái: Đang hoạt động</string>
+    <string name="role_customer">Khách hàng</string>
+    <string name="role_officer">Nhân viên</string>
+</resources>
