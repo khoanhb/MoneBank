@@ -3,8 +3,7 @@
         xmlns:app="http://schemas.android.com/apk/res-auto"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:background="?attr/mbBackground">
+        android:orientation="vertical">
 
     <ProgressBar
             android:id="@+id/progressSession"
@@ -29,18 +28,20 @@
             android:visibility="gone"
             style="@style/Widget.MoneBank.Outlined" />
 
-    <LinearLayout
+    <androidx.constraintlayout.widget.ConstraintLayout
             android:id="@+id/shell"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:orientation="vertical"
             android:visibility="gone">
 
         <com.google.android.material.appbar.MaterialToolbar
                 android:id="@+id/toolbar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
                 app:title="@string/app_name"
                 app:titleTextAppearance="@style/Text.MoneBank.Title"
                 app:navigationIconTint="?attr/mbTextPrimary"
@@ -48,23 +49,28 @@
 
         <androidx.fragment.app.FragmentContainerView
                 android:id="@+id/navHost"
-                android:layout_gravity="center_horizontal"
                 android:name="androidx.navigation.fragment.NavHostFragment"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1"
+                app:layout_constraintTop_toBottomOf="@id/toolbar"
+                app:layout_constraintBottom_toTopOf="@id/navigation"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
                 app:defaultNavHost="true" />
 
         <com.google.android.material.bottomnavigation.BottomNavigationView
                 android:id="@+id/navigation"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
                 app:labelVisibilityMode="labeled"
                 android:background="?attr/mbSurface"
                 app:itemTextAppearanceActive="@style/Text.MoneBank.Navigation"
                 app:itemTextAppearanceInactive="@style/Text.MoneBank.Navigation"
                 app:itemIconSize="24dp" />
-    </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSessionLogout"

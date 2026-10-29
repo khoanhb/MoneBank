@@ -215,3 +215,33 @@ classDiagram
     BankRepository ..> TransactionRecord : thiết kế map history view
     ChatRepository ..> FirebaseAI : thiết kế Gemini Developer API / App Check
     note for FirebaseFirestore "SDK đã thêm; AuthRepository và BankRepository vẫn dùng API trong ứng dụng. View server-written chưa migration."
+
+    namespace ThietKeMapsVaRoutes {
+        class MapFragment {
+            <<planned>>
+        }
+        class MapViewModel {
+            <<planned>>
+        }
+        class IntegrationRepository {
+            <<planned>>
+        }
+        class SupportMapFragment {
+            <<GoogleMapsSDK>>
+        }
+        class IntegrationServiceModule {
+            <<planned_integration_service_py>>
+        }
+        class GoogleRoutesAPI {
+            <<external_candidate>>
+        }
+    }
+    MapFragment ..> MapViewModel
+    MapFragment ..> SupportMapFragment : native map / markers
+    MapViewModel ..> IntegrationRepository
+    IntegrationRepository ..> FirebaseFirestore : planned branches read after Rules
+    IntegrationRepository ..> ApiClient : trusted routing endpoint
+    ApiClient ..> IntegrationServiceModule : planned integration router
+    IntegrationServiceModule ..> GoogleRoutesAPI : server key / WALK
+    note for GoogleRoutesAPI "Chưa thử thật. SHORTER_DISTANCE không hỗ trợ WALK; chọn min tuyến trả về không chứng minh tối ưu toàn mạng đường."
+    note for SupportMapFragment "Chưa thêm vào app. Android key giới hạn package/SHA-1; project Maps riêng, Firebase giữ Spark. Không Map ID hoặc web frontend."

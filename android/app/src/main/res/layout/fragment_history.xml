@@ -16,6 +16,7 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:hint="@string/history_month"
+                android:importantForAutofill="no"
                 android:inputType="text" />
 
         <com.google.android.material.button.MaterialButton

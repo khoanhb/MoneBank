@@ -50,7 +50,9 @@ public final class TransactionViewModel extends AndroidViewModel {
             payload = stored.getJSONObject("payload");
             operationId = stored.optString("operationId", null);
         } catch (org.json.JSONException ignored) {
-            recovery.edit().remove(uid).commit();
+            if (!recovery.edit().remove(uid).commit()) {
+                message.setValue("Không xóa được dữ liệu khôi phục lỗi. Vui lòng thử lại.");
+            }
         }
     }
 
@@ -65,7 +67,11 @@ public final class TransactionViewModel extends AndroidViewModel {
 
     public void newIntent() {
         if (Boolean.TRUE.equals(busy.getValue()) || pending()) return;
-        recovery.edit().remove(owner).commit();
+        // Do not release the old intent until its durable recovery is cleared.
+        if (!recovery.edit().remove(owner).commit()) {
+            message.setValue("Không xóa được yêu cầu trước. Vui lòng thử lại.");
+            return;
+        }
         key = null;
         operationId = null;
         payload = null;

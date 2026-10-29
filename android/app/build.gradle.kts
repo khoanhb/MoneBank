@@ -65,13 +65,13 @@ dependencies {
     androidTestImplementation(libs.ext.junit)
 
     // BoM chọn các phiên bản thư viện Firebase tương thích với nhau
-    implementation(platform("com.google.firebase:firebase-bom:35.0.0"))
+    implementation(platform(libs.firebase.bom))
 
     // Firebase Auth giữ danh tính; Firestore chỉ đọc dữ liệu được Rules cho phép.
-    implementation("com.google.firebase:firebase-auth")
-    implementation("com.google.firebase:firebase-firestore")
-    implementation("com.google.firebase:firebase-ai")
-    implementation("com.google.guava:guava:31.0.1-android")
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.firebase.ai)
+    implementation(libs.guava)
 
-    debugImplementation("com.google.firebase:firebase-appcheck-debug")
+    debugImplementation(libs.firebase.appcheck.debug)
 }

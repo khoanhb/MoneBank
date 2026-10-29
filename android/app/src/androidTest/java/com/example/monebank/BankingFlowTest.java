@@ -973,12 +973,14 @@ public class BankingFlowTest {
             uiLogin("customer", "emulator-only-fixture-123!");
             waitPhase(AuthRepository.Phase.READY);
             onView(withId(R.id.navigation)).check(matches(isDisplayed()));
+            assertWindowPalette(false);
             capture("customer-shell");
             onView(withId(R.id.homeFragment)).check(matches(isDisplayed()));
             onView(withId(R.id.servicesFragment)).perform(click());
             onView(withId(R.id.tvContent)).check(matches(withText(R.string.services_shell)));
             onView(withId(R.id.profileFragment)).perform(click());
             onView(withId(R.id.tvUid)).check(matches(withSubstring("test-customer")));
+            assertWindowPalette(true);
             main(
                     () -> {
                         android.app.Activity current = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -1006,9 +1008,11 @@ public class BankingFlowTest {
             uiLogin("officer", "emulator-only-fixture-123!");
             waitPhase(AuthRepository.Phase.READY);
             onView(withId(R.id.tvContent)).check(matches(withText(R.string.officer_shell)));
+            assertWindowPalette(false);
             capture("officer-shell");
             onView(withId(R.id.profileFragment)).perform(click());
             onView(withId(R.id.tvUid)).check(matches(withSubstring("test-officer")));
+            assertWindowPalette(false);
         }
         // Firebase identity can persist, but every reopen must call /me again.
         try (ActivityScenario<LoginActivity> reopen = ActivityScenario.launch(LoginActivity.class)) {
@@ -1019,6 +1023,72 @@ public class BankingFlowTest {
         try (ActivityScenario<MainActivity> direct = ActivityScenario.launch(MainActivity.class)) {
             onView(withId(R.id.btnLogin)).check(matches(isDisplayed()));
             assertNull(snapshot().profile);
+        }
+    }
+
+    private static void assertWindowPalette(boolean light) {
+        main(() -> {
+            android.app.Activity activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+                    .getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)
+                    .iterator().next();
+            assertTrue(activity instanceof MainActivity);
+            Context palette = new androidx.appcompat.view.ContextThemeWrapper(activity,
+                    light ? R.style.Theme_MoneBank_Customer : R.style.Theme_MoneBank);
+            android.graphics.drawable.Drawable background = activity.getWindow().getDecorView().getBackground();
+            assertTrue(background instanceof android.graphics.drawable.ColorDrawable);
+            assertEquals(MainActivity.themeColor(palette, R.attr.mbBackground),
+                    ((android.graphics.drawable.ColorDrawable) background).getColor());
+        });
+    }
+
+    @Test
+    public void recoveryIntentSurvivesFailedCleanup() throws Exception {
+        sessionSetup(new GateApi());
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences stored = context.getSharedPreferences(
+                "cleanup-failure-test", Context.MODE_PRIVATE);
+        String uid = "cleanup-fixture";
+        String raw = new JSONObject().put("key", "retained-intent")
+                .put("payload", new JSONObject()).put("operationId", "finished-operation").toString();
+        assertTrue(stored.edit().clear().putString(uid, raw).commit());
+        java.util.concurrent.atomic.AtomicBoolean failCommit = new java.util.concurrent.atomic.AtomicBoolean(true);
+        android.content.SharedPreferences proxy = (android.content.SharedPreferences) java.lang.reflect.Proxy
+                .newProxyInstance(android.content.SharedPreferences.class.getClassLoader(),
+                        new Class<?>[]{android.content.SharedPreferences.class}, (target, method, args) -> {
+                            if (!method.getName().equals("edit")) return method.invoke(stored, args);
+                            android.content.SharedPreferences.Editor editor = stored.edit();
+                            return java.lang.reflect.Proxy.newProxyInstance(
+                                    android.content.SharedPreferences.Editor.class.getClassLoader(),
+                                    new Class<?>[]{android.content.SharedPreferences.Editor.class},
+                                    (editProxy, editMethod, editArgs) -> {
+                                        if (editMethod.getName().equals("commit") && failCommit.get()) return false;
+                                        Object result = editMethod.invoke(editor, editArgs);
+                                        return result == editor ? editProxy : result;
+                                    });
+                        });
+        android.app.Application app = new android.app.Application() {
+            @Override public android.content.SharedPreferences getSharedPreferences(String name, int mode) {
+                return proxy;
+            }
+        };
+        JSONObject completed = new JSONObject().put("state", "SUCCEEDED");
+        try {
+            main(() -> {
+                com.example.monebank.viewmodel.TransactionViewModel model =
+                        new com.example.monebank.viewmodel.TransactionViewModel(app);
+                model.bind(uid);
+                model.operation.setValue(completed);
+                model.newIntent();
+                assertTrue(model.hasIntent());
+                assertEquals(raw, stored.getString(uid, null));
+                assertFalse(model.message.getValue().isEmpty());
+                failCommit.set(false);
+                model.newIntent();
+                assertFalse(model.hasIntent());
+                assertFalse(stored.contains(uid));
+            });
+        } finally {
+            assertTrue(stored.edit().clear().commit());
         }
     }
 

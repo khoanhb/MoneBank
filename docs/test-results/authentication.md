@@ -128,3 +128,18 @@ Request thử giới hạn128 output token, timeout SDK30giây, chờ future t�
 Build ứng dụng, APK instrumentation và lintDebug đạt; lint0 lỗi,59 cảnh báo. Backend hiện có chạy trên Auth/Firestore emulator demo-monebank-test đạt **92/92 ca trong59,85giây**, không bỏ qua; có11 cảnh báo. Bộ Android FirestoreRulesTest chạy lại trên Pixel_7 API33 đạt **11/11 ca trong4,52giây**. Tất cả dữ liệu ghi trong các lượt này là fixture emulator, không seed/reset cloud.
 
 Source App Check/AI không đổi sau lượt đã ghi kết quả ở trên, nên không gọi lại provider để lặp bằng chứng. Các kết quả này xác nhận nền và hồi quy source hiện có; chưa xác nhận migration phiên/nghiệp vụ SDK, UI đầy đủ hoặc tiền/KYC/provider đầu cuối. Engine TOTP/tiền và giao diện transfer vẫn đang hoàn thiện.
+
+
+## Hồi quy sau chỉnh resource và cấu hình — 29/10/2026
+
+Build app, APK instrumentation và lint đạt, **0 lỗi/7 cảnh báo**. Các cảnh báo còn lại là sáu gợi ý nâng AGP/Lifecycle/Navigation/Firebase BoM từ metadata mới và một gợi ý qualifier v26 vì minSdk26; không thêm suppression/lint baseline hoặc nâng toolchain để ẩn số đếm. Guava Android được cập nhật từ31.0.1 lên33.7.2; Firebase BoM35.0.0 và toolchain giữ nguyên.
+
+Trên Android13/API33 debug và Auth/Firestore emulator demo-monebank-test: **11/11 ca SDK/Rules đạt**, ca kiểm recovery giữ intent khi commit xóa thất bại đạt, và ba ca UI về hai vai trò/logout/Back/reopen, provisioning ba loại account và rotation/callback cũ đạt **3/3 trong122,559giây** sau khi xử lý hộp thoại System UI ANR của emulator. Tổng15ca được chọn đều có kết quả đạt; các lượt UI trước bị hộp thoại hệ thống chặn focus được giữ là thất bại môi trường, không cộng thành PASS. Kiểm ảnh Home/account/detail/profile cho thấy palette tối/sáng và vị trí icon-text còn đúng trong các màn đã xem; chưa thay nghiệm thu UI đầy đủ/mọi font/thiết bị.
+
+App Check/AI/KYC/VNPay không được gọi lại để lặp bằng chứng. Kết quả AI đã ghi ở trên thuộc dependency tại thời điểm thử; chưa ghi một lượt AI cloud mới với Guava33.7.2. Bộ SDK/Rules đã chạy trên classpath mới. Google Maps native/Routes mới được cập nhật thiết kế, chưa có spike map/tuyến Google thật hoặc bằng chứng shortest ở Việt Nam.
+
+## Cài và mở ứng dụng trên Android17/API37 — 29/10/2026
+
+Ứng dụng debug đã cài và mở tới màn đăng nhập trên emulator Android17/API37.0, image Google Play x86_64. Ảnh thao tác thực tế và kiểm ADB xác nhận SDK37/release17, boot hoàn tất, process com.example.monebank chạy và LoginActivity là màn đang hoạt động. Giữ minSdk26/targetSdk37/compileSdk37 và môi trường API33 để hồi quy theo phần sửa.
+
+Kết quả này chỉ xác nhận boot/cài/mở app trên API37; chưa xác nhận đăng nhập/logout, SDK/Rules, AI, camera/vị trí hoặc toàn bộ giao diện trên OS này. Các kết quả API33 ở trên giữ đúng phạm vi; build target37 không thay kiểm chạy chức năng trên API37.

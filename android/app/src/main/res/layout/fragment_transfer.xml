@@ -36,6 +36,7 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:hint="@string/transfer_recipient"
+                android:importantForAutofill="no"
                 android:inputType="number" />
 
         <com.google.android.material.button.MaterialButton
@@ -61,6 +62,7 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:hint="@string/transfer_amount"
+                android:importantForAutofill="no"
                 android:inputType="number" />
 
         <EditText
@@ -69,6 +71,7 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:hint="@string/transfer_memo"
+                android:importantForAutofill="no"
                 android:inputType="text" />
 
         <com.google.android.material.button.MaterialButton

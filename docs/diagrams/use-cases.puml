@@ -14,7 +14,8 @@ actor "Nhân viên" as Officer
 actor "Firebase Auth" as Auth
 actor "DemoBank\n(mô phỏng)" as Demo
 actor "VNPay\n(sandbox)" as Pay
-actor "HeiGIT" as Routing
+actor "Google Maps SDK" as MapDisplay
+actor "Google Routes\nWALK — ứng viên" as Routing
 actor "Firebase AI Logic\nGemini Developer API" as Model
 
 rectangle "MoneBank" {
@@ -64,6 +65,7 @@ Customer --> Map
 Customer --> Chat
 Demo --> External
 Pay --> Checkout
+MapDisplay --> Map
 Routing --> Map
 Model --> Chat
 
@@ -87,6 +89,8 @@ legend bottom
   Hiện có: SĐT/custom token, hai vai trò, hồ sơ, provisioning và account qua API.
   TOTP/engine tiền và UI transfer có source đang dở, chưa nghiệm thu đầu cuối.
   KYC/provider/map/chat và đọc SDK trong nghiệp vụ là thiết kế cần nối.
+  Google Maps native là thiết kế; Google WALK chưa có bằng chứng shortest.
+  HeiGIT cũ không là PASS Google; không mặc định đổi tuyến nhanh thành ngắn nhất.
   Google Play chưa đáp ứng; biểu đồ không khẳng định đã phát hành.
 endlegend
 @enduml

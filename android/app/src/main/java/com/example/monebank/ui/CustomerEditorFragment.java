@@ -368,12 +368,20 @@ public final class CustomerEditorFragment extends Fragment {
             );
             review.tvReviewType.setText(binding.spinnerType.getSelectedItem().toString());
             review.tvReviewRequest.setText(model.requestId());
-            reviewDialog = new MaterialAlertDialogBuilder(requireContext())
+            MaterialAlertDialogBuilder reviewBuilder = new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(R.string.review_heading)
                     .setView(
                             review.getRoot()
-                    )
-                    .create();
+                    );
+            android.graphics.drawable.Drawable dialogBackground = reviewBuilder.getBackground();
+            if (dialogBackground != null) {
+                dialogBackground = dialogBackground.mutate();
+                dialogBackground.setTint(com.example.monebank.MainActivity.themeColor(
+                        review.getRoot().getContext(), R.attr.mbBackground
+                ));
+                reviewBuilder.setBackground(dialogBackground);
+            }
+            reviewDialog = reviewBuilder.create();
             review.btnReviewCancel.setOnClickListener(v -> reviewDialog.dismiss());
             review.btnReviewConfirm.setOnClickListener(
                     v -> {

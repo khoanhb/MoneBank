@@ -8,6 +8,7 @@ flowchart TB
         BANK["Account/Profile/OfficerViewModel → BankRepository\nrequestId phục hồi theo UID, không mật khẩu"]
         READS["Thiết kế: Firestore SDK reads trong Repository\nSource.SERVER / memory-only cache\ncallback theo UID/generation; gỡ listener logout"]
         CHAT["Thiết kế: ChatViewModel → ChatRepository\nAI Logic Java / Futures; action allowlist"]
+        MAP["Thiết kế: MapFragment → MapViewModel → IntegrationRepository\nSupportMapFragment native; marker thường\nvị trí và branches theo quyền / lifecycle"]
         LOGIN --> SESSION
         SESSION -- "đổi custom token" --> SDK
         UI --> SESSION
@@ -62,14 +63,20 @@ flowchart TB
     subgraph PARTNER["Tích hợp dự kiến — chưa phải luồng app đã chạy"]
         DEMO["DemoBank — process API riêng\nSQLite: accounts / incomingTransfers / entries"]
         PAY["VNPay sandbox\nHTTPS IPN → kiểm chữ ký + idempotency"]
-        ROUTE["HeiGIT\nfoot-walking + shortest; key ở server"]
+        MAPSSDK["Google Maps SDK Android — thiết kế chưa nối\nAndroid key giới hạn package + SHA-1\nkhông Map ID / WebView / Leaflet"]
+        ROUTE["Google Routes WALK — ứng viên chưa thử\nserver key riêng; distance / duration / polyline\nchưa chứng minh shortest"]
     end
     INTEGRATION -. "HMAC / transferId / đối soát" .-> DEMO
     INTEGRATION -. "checkout / IPN" .-> PAY
+    UI -.-> MAP -.-> MAPSSDK
+    MAP -. "route request qua API đã kiểm phiên" .-> API
     INTEGRATION -.-> ROUTE
+    NOTE["Maps/Routes dùng Cloud project riêng khi có billing được duyệt\nFirebase vẫn Spark; key Routes không vào APK\nHeiGIT chỉ là bằng chứng provider cũ, chưa phải Google PASS"]
+    NOTE -.-> MAPSSDK
+    NOTE -.-> ROUTE
 
     classDef present fill:#e8f2ff,stroke:#255c99,color:#152d49;
     classDef planned fill:#f5f5f5,stroke:#7a8591,stroke-dasharray:5 4,color:#263544;
     class LOGIN,UI,SESSION,SDK,TEST,API,GUARD,ADMIN,AUTH,EMU,RULES,CLOUD,CUSTOMERS,BANK present;
     class ENGINE present;
-    class READS,CHAT,VIEWS,AI,FILES,INTEGRATION,DEMO,PAY,ROUTE planned;
+    class READS,CHAT,VIEWS,AI,FILES,INTEGRATION,DEMO,PAY,MAP,MAPSSDK,ROUTE,NOTE planned;

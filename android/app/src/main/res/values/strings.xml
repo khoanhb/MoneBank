@@ -1,14 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">MoneBank</string>
-    <string name="login_title">Đăng nhập MoneBank</string>
-    <string name="email_label">Email</string>
-    <string name="email_hint">Nhập email của bạn</string>
     <string name="password_label">Mật khẩu</string>
-    <string name="password_hint">Nhập mật khẩu</string>
     <string name="login_button">Đăng nhập</string>
-    <string name="email_required">Bạn cần nhập email.</string>
-    <string name="email_invalid">Email chưa đúng định dạng.</string>
     <string name="password_required">Bạn cần nhập mật khẩu.</string>
     <string name="login_failed">Không đăng nhập được. Vui lòng kiểm tra số điện thoại và mật khẩu.</string>
     <string name="login_help">Đăng nhập để kiểm tra hồ sơ và quyền truy cập.</string>
@@ -27,7 +21,6 @@
     <string name="services_shell">Các dịch vụ thanh toán chưa được triển khai.</string>
     <string name="history_shell">Chức năng lịch sử giao dịch chưa được triển khai.</string>
     <string name="officer_shell">Quản lý khách hàng và mở tài khoản</string>
-    <string name="profile_session">UID: %1$s\nVai trò: %2$s\nTrạng thái: Đang hoạt động</string>
     <string name="role_customer">Khách hàng</string>
     <string name="role_officer">Nhân viên</string>
     <string name="action_refresh">Tải lại</string>
@@ -52,12 +45,6 @@
     <string name="bank_empty">Chưa có tài khoản ngân hàng.</string>
     <string name="customers_empty">Không tìm thấy khách hàng phù hợp.</string>
     <string name="profile_saved">Đã tải hồ sơ hiện tại. Chỉ sửa tên và thông tin liên hệ; định danh/KYC được xử lý theo quy trình riêng.</string>
-    <string name="profile_kyc">%1$s\nKYC: %2$s</string>
-    <string name="account_row">%1$s · %2$s\n%3$s</string>
-    <string name="account_detail">%1$s\nSố tài khoản: %2$s\nTrạng thái: %3$s\n%4$s\nChờ KYC và quy trình sản phẩm trước khi giao dịch.</string>
-    <string name="checking_balance">Tiền khả dụng: %1$s</string>
-    <string name="saving_pending">Gốc tiết kiệm: 0 ₫ · Chưa cấp vốn, chưa có hợp đồng/lãi suất.</string>
-    <string name="loan_pending">Dư nợ: 0 ₫ · Chưa giải ngân, chưa có lịch trả nợ.</string>
     <string name="type_checking">Thanh toán</string>
     <string name="type_saving">Tiết kiệm</string>
     <string name="type_mortgage">Vay thế chấp</string>
@@ -67,9 +54,6 @@
         <item>@string/type_mortgage</item>
     </string-array>
     <string name="customer_editor_intro">Hồ sơ liên hệ và mở tài khoản. Không cấp tiền ban đầu. Mật khẩu tạm chỉ dùng qua kênh demo bảo mật, không lưu hồ sơ.</string>
-    <string name="review_customer">Khách hàng: %1$s\nEmail: %2$s\nĐiện thoại: %3$s\nĐịa chỉ: %4$s\nLoại: %5$s\nSố dư: 0 VND · KYC_PENDING\nMã yêu cầu: %6$s</string>
-    <string name="provision_done">Đã hoàn tất.\nMã yêu cầu: %1$s\nTài khoản: %2$s\nKH có thể đăng nhập bằng email đã tạo; tài khoản ngân hàng đang chờ KYC.</string>
-    <string name="provision_pending">Yêu cầu: %1$s\nTrạng thái: %2$s. Tiếp tục cùng yêu cầu; không tạo lại.</string>
     <string name="contact_saved">Đã lưu hồ sơ và audit.</string>
     <string name="validation_contact">Kiểm tra tên, điện thoại 9–15 chữ số và địa chỉ.</string>
     <string name="validation_email_password">Kiểm tra email và mật khẩu tạm 12–128 ký tự.</string>
@@ -83,7 +67,6 @@
     <string name="login_caption">Đăng nhập để tiếp tục với MoneBank</string>
     <string name="accounts_heading">Tài khoản của bạn</string>
     <string name="account_number_label">Số tài khoản</string>
-    <string name="account_status_label">Trạng thái tài khoản</string>
     <string name="account_info_heading">Thông tin tài khoản</string>
     <string name="available_label">Tiền khả dụng</string>
     <string name="principal_label">Gốc tiết kiệm</string>
@@ -108,7 +91,6 @@
     <string name="support_heading">Thông tin hỗ trợ</string>
     <string name="support_uid">Mã hồ sơ</string>
     <string name="support_request">Mã yêu cầu</string>
-    <string name="support_account_id">Mã tài khoản nội bộ</string>
     <string name="step_contact">Bước 1 · Thông tin khách hàng</string>
     <string name="step_account">Bước 2 · Loại tài khoản</string>
     <string name="step_review">Bước 3 · Kiểm tra và xác nhận</string>
@@ -118,16 +100,13 @@
     <string name="result_done_help">Khách hàng đăng nhập bằng số điện thoại đã đăng ký. Tài khoản ngân hàng đang chờ xác minh danh tính.</string>
     <string name="result_pending_help">Tiếp tục cùng yêu cầu để xác định kết quả.</string>
     <string name="review_zero">0 ₫ · Chờ xác minh danh tính</string>
-    <string name="review_initial">Tài khoản mới</string>
     <string name="officer_heading">Khách hàng</string>
     <string name="search_heading">Tìm khách hàng</string>
     <string name="search_result_heading">Kết quả tìm kiếm</string>
     <string name="account_step_help">Chọn sản phẩm cần mở. Tài khoản mới chưa được cấp vốn.</string>
     <string name="contact_help">Chỉ cập nhật địa chỉ liên hệ. Thay đổi định danh cần nhân viên đối chiếu hồ sơ.</string>
     <string name="review_heading">Xem lại thông tin</string>
-    <string name="support_status">Tình trạng xử lý</string>
     <string name="action_up">Quay lại</string>
-    <string name="session_security">Phiên đăng nhập</string>
     <string name="home_caption">Quản lý thông tin tài khoản của bạn</string>
     <string name="no_value">Chưa có dữ liệu</string>
     <string name="transfer_title">Chuyển tiền nội bộ</string>
@@ -148,21 +127,14 @@
     <string name="transfer_otp_help">Mở ứng dụng xác thực riêng để lấy mã TOTP. Mỗi mã chỉ dùng một lần; có thể cần chờ 30 giây cho mã mới.</string>
     <string name="transfer_otp">Mã TOTP 6 chữ số</string>
     <string name="transfer_confirm">Xác nhận chuyển tiền</string>
-    <string name="transfer_unknown">Chưa xác định kết quả. Tra lại cùng yêu cầu trước khi chuyển tiếp.</string>
     <string name="transfer_deadline">Hạn xác thực: %1$s</string>
     <string name="transfer_support">Mã yêu cầu: %1$s</string>
     <string name="totp_heading">Bảo mật TOTP</string>
     <string name="totp_enroll">Đăng ký ứng dụng xác thực</string>
     <string name="totp_activate">Kích hoạt TOTP</string>
-    <string name="totp_enabled">TOTP đã bật</string>
-    <string name="totp_pending">TOTP chưa kích hoạt. Nếu mất thiết lập, liên hệ hỗ trợ.</string>
-    <string name="totp_not_enrolled">Chưa đăng ký TOTP</string>
-    <string name="totp_setup_help">Thêm URI dưới đây vào ứng dụng xác thực. Thiết lập chỉ hiện một lần; không chụp hoặc chia sẻ.</string>
     <string name="history_month">Tháng (YYYY-MM)</string>
     <string name="history_load">Xem lịch sử</string>
     <string name="history_more">Xem thêm</string>
-    <string name="history_empty">Không có giao dịch trong tháng này.</string>
-    <string name="history_detail">Chi tiết giao dịch</string>
     <string name="history_reference">Mã giao dịch: %1$s</string>
     <string name="accounts_load_failed">Không tải được tài khoản. Kiểm tra kết nối rồi tải lại.</string>
     <string name="account_load_failed">Không tải được chi tiết tài khoản. Vui lòng tải lại.</string>

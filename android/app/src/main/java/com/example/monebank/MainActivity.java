@@ -319,8 +319,7 @@ public final class MainActivity extends AppCompatActivity {
         int surface = themeColor(context, R.attr.mbSurface);
         int primary = themeColor(context, R.attr.mbBrand);
         int secondary = themeColor(context, R.attr.mbTextSecondary);
-        binding.getRoot().setBackgroundColor(background);
-        binding.shell.setBackgroundColor(background);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(background));
         binding.toolbar.setBackgroundColor(surface);
         binding.toolbar.setTitleTextColor(themeColor(context, R.attr.mbWordmark));
         if (binding.toolbar.getNavigationIcon() != null)

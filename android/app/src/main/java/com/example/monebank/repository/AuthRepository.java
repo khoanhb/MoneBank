@@ -332,9 +332,11 @@ public final class AuthRepository {
     }
 
     private void clearOperations() {
-        auth.getApp().getApplicationContext().getSharedPreferences(
+        // Finish clearing recovery before publishing a signed-out session.
+        boolean cleared = auth.getApp().getApplicationContext().getSharedPreferences(
                 "money-operation",
                 android.content.Context.MODE_PRIVATE
         ).edit().clear().commit();
+        if (!cleared) android.util.Log.w("AuthRepository", "Recovery cleanup was not persisted");
     }
 }

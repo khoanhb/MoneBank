@@ -17,28 +17,27 @@
             android:orientation="vertical"
             android:padding="20dp">
 
-        <LinearLayout
+        <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
+                android:layout_height="wrap_content">
 
             <ImageView
                     android:id="@+id/accountIcon"
                     android:layout_width="24dp"
                     android:layout_height="24dp"
-                    android:layout_marginEnd="12dp"
+                    android:layout_gravity="start|center_vertical"
                     android:src="@drawable/ic_bank"
                     android:importantForAccessibility="no"
                     app:tint="?attr/mbBrand" />
 
             <TextView
                     android:id="@+id/tvType"
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    android:layout_marginStart="36dp"
+                    android:layout_gravity="center_vertical"
                     android:textAppearance="@style/Text.MoneBank.Section" />
-        </LinearLayout>
+        </FrameLayout>
 
         <TextView
                 android:id="@+id/tvAmountLabel"
