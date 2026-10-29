@@ -23,10 +23,18 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("monebankApiUrl").getOrElse("http://10.0.2.2:8000")}\"")
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                "\"${providers.gradleProperty("monebankApiUrl").getOrElse("http://10.0.2.2:8000")}\""
+            )
         }
         release {
-            buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("monebankApiUrl").getOrElse("")}\"")
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                "\"${providers.gradleProperty("monebankApiUrl").getOrElse("")}\""
+            )
             optimization {
                 enable = false
             }
@@ -59,6 +67,11 @@ dependencies {
     // BoM chọn các phiên bản thư viện Firebase tương thích với nhau
     implementation(platform("com.google.firebase:firebase-bom:35.0.0"))
 
-    // Thư viện xác thực, dùng cho bài đăng nhập email/mật khẩu
+    // Firebase Auth giữ danh tính; Firestore chỉ đọc dữ liệu được Rules cho phép.
     implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-ai")
+    implementation("com.google.guava:guava:31.0.1-android")
+
+    debugImplementation("com.google.firebase:firebase-appcheck-debug")
 }

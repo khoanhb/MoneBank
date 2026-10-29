@@ -1,6 +1,36 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function active() {
+      return request.auth != null
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'ACTIVE'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+          in ['CUSTOMER', 'OFFICER'];
+    }
+
+    match /clientProfiles/{uid} {
+      allow get: if active() && request.auth.uid == uid
+        && resource.data.uid == uid
+        && resource.data.status == 'ACTIVE'
+        && resource.data.role
+          == get(/databases/$(database)/documents/users/$(uid)).data.role
+        && resource.data.keys().hasOnly([
+          'uid', 'role', 'status', 'displayName', 'phone', 'email', 'dateOfBirth',
+          'identityType', 'identityNumberMasked', 'contactAddress', 'version', 'kycStatus'
+        ]);
+      allow list, write: if false;
+
+      match /history/{transactionId} {
+        allow read: if active() && request.auth.uid == uid;
+        allow write: if false;
+      }
+    }
+
+    match /accounts/{accountId} {
+      allow read: if active() && resource.data.ownerUid == request.auth.uid;
+      allow write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

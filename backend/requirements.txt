@@ -9,3 +9,5 @@ google-cloud-firestore==2.34.1
 google-auth==2.62.0
 google-api-core==2.43.0
 PyJWT==2.15.1
+pyotp==2.10.0
+cryptography==42.0.7

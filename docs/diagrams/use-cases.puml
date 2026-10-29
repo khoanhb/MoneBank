@@ -7,7 +7,7 @@ skinparam shadowing false
 skinparam packageStyle rectangle
 ' Người que UML cho các tác nhân.
 skinparam actorStyle stickman
-title MoneBank — thiết kế use case ban đầu
+title MoneBank — nghiệp vụ và ranh giới tích hợp
 
 actor "Khách hàng" as Customer
 actor "Nhân viên" as Officer
@@ -15,7 +15,7 @@ actor "Firebase Auth" as Auth
 actor "DemoBank\n(mô phỏng)" as Demo
 actor "VNPay\n(sandbox)" as Pay
 actor "HeiGIT" as Routing
-actor "Ollama local" as Model
+actor "Firebase AI Logic\nGemini Developer API" as Model
 
 rectangle "MoneBank" {
     package "Phiên và dữ liệu" {
@@ -77,14 +77,16 @@ Face ..> Totp : <<extend>>\n[server yêu cầu cho operation lớn]
 Checkout ..> Utilities : <<extend>>\n[đơn phim chọn VNPAY]
 
 note bottom of Session
-  Luồng nghiệp vụ cần phiên đã được backend xác minh.
+  Hiện phiên được backend xác minh; thiết kế chuyển đọc phiên sang SDK server-read.
+  Lệnh tiền/quản trị vẫn cần API kiểm token, quyền và trạng thái nguồn chuẩn.
   Không include Đăng nhập vào mọi use case.
   Không có tự đăng ký nhân viên hoặc sửa số dư trực tiếp.
 end note
 legend bottom
   Bản thiết kế theo mã yêu cầu; các use case chưa phải tất cả đã triển khai.
-  Hiện có: Android sign-in baseline và API kiểm token/role trên emulator.
-  TOTP, KYC, tiền, provider, map/chat: thiết kế dự kiến.
+  Hiện có: SĐT/custom token, hai vai trò, hồ sơ, provisioning và account qua API.
+  TOTP/engine tiền và UI transfer có source đang dở, chưa nghiệm thu đầu cuối.
+  KYC/provider/map/chat và đọc SDK trong nghiệp vụ là thiết kế cần nối.
   Google Play chưa đáp ứng; biểu đồ không khẳng định đã phát hành.
 endlegend
 @enduml

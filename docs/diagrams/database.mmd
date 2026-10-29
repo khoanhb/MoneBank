@@ -1,11 +1,15 @@
 ---
-title: "MoneBank — mô hình dữ liệu dự kiến, quan hệ logic không phải SQL FK"
+title: "MoneBank — nguồn chuẩn và view mobile; quan hệ logic, không phải SQL FK"
 ---
 erDiagram
     direction TB
     FIREBASE_IDENTITY ||--o| USER : "uid — hồ sơ có thể chưa được cấp"
+    USER ||--o| LOGIN_PHONE : "SĐT đăng nhập duy nhất theo UID"
+    USER ||--o| CLIENT_PROFILE : "view whitelist server ghi, chưa migration"
+    CLIENT_PROFILE ||--o{ CLIENT_HISTORY : "view riêng từng UID, chưa nối commit tiền"
+    TRANSACTION ||--o{ CLIENT_HISTORY : "transactionId ổn định, cùng commit tài chính"
     USER |o--o{ BANK_ACCOUNT : "KH sở hữu; account hệ thống không có owner KH"
-    BANK_ACCOUNT ||--|| ACCOUNT_NUMBER : "số tài khoản duy nhất"
+    BANK_ACCOUNT ||--o| ACCOUNT_NUMBER : "TK KH có số duy nhất; capital fixture không có số"
     BANK_ACCOUNT ||--o| SAVINGS_CONTRACT : "chỉ account SAVING"
     BANK_ACCOUNT ||--o| LOAN_CONTRACT : "chỉ account MORTGAGE"
     LOAN_CONTRACT ||--o{ INSTALLMENT : "lịch trả đã chốt"
@@ -33,18 +37,57 @@ erDiagram
     USER {
         string uid PK "users"
         string role "CUSTOMER hoặc OFFICER"
-        string status "ACTIVE hoặc khóa"
+        string status "PROVISIONING ACTIVE LOCKED"
+        int version
+        string email "danh tính Auth và kênh khôi phục"
+        string kycStatus
+        string displayName "họ tên đăng ký, KH chỉ đọc"
+        string phone "+84 chuẩn hóa, KH chỉ đọc"
+        date dateOfBirth
+        string identityType "NATIONAL_ID"
+        string identityNumber "dữ liệu demo; API chỉ trả số đã che"
+        int lastBirthdayGreetingYear
+        string contactAddress
+    }
+    LOGIN_PHONE {
+        string keyHash PK "loginPhones: v1_HMAC_SHA256"
+        string uid
+        string state "RESERVED hoặc ACTIVE"
+        string requestId "request tạo KH khi có"
+    }
+    CLIENT_PROFILE {
+        string uid PK "clientProfiles/uid; owner get, không list"
+        string role "khớp users; CUSTOMER hoặc OFFICER"
+        string status "khớp users ACTIVE trước khi đọc"
         string displayName
         string phone
+        string email
+        date dateOfBirth
+        string identityType
+        string identityNumberMasked "không có số định danh thô"
         string contactAddress
+        int version
+        string kycStatus
+    }
+    CLIENT_HISTORY {
+        string transactionId PK "clientProfiles/uid/history/transactionId"
+        string type
+        int amountVnd
+        string status
+        timestamp createdAt "UTC; lọc tháng theo Asia/Ho_Chi_Minh"
+        string direction "IN OUT SELF; không tính tự chuyển là thu nhập"
+        array accountIds "chỉ account của UID đang đọc"
+        string counterpartyName
+        string counterpartyAccountNumber
+        string memo
     }
     BANK_ACCOUNT {
         string accountId PK "accounts"
         string ownerUid "null cho tài khoản hệ thống"
-        string type "CHECKING SAVING MORTGAGE"
+        string type "CHECKING SAVING MORTGAGE hoặc SYSTEM_EQUITY"
         string status
         int balanceVnd "VND integer"
-        int reservedVnd "0 <= reserved <= balance"
+        int reservedVnd "0 <= reserved <= balance cho KH"
     }
     ACCOUNT_NUMBER {
         string accountNumber PK "accountNumbers doc ID unique"

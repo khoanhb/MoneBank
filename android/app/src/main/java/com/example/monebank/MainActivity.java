@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
+
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
@@ -15,58 +16,175 @@ import androidx.navigation.NavGraph;
 import androidx.navigation.NavOptions;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.navigation.ui.NavigationUI;
+
 import com.example.monebank.common.ScreenNavigator;
 import com.example.monebank.databinding.ActivityMainBinding;
 import com.example.monebank.repository.AuthRepository;
 import com.example.monebank.viewmodel.SessionViewModel;
 
-/** Authenticated shell; server authorization is still required on every API call. */
+/**
+ * Authenticated shell; server authorization is still required on every API call.
+ */
 public final class MainActivity extends AppCompatActivity {
     private ActivityMainBinding binding;
     private SessionViewModel session;
     private NavController nav;
     private String renderedIdentity;
     private boolean foreground;
+    private String displayedProfileUid;
+    private String displayedProfileName = "";
 
-    @Override protected void onCreate(Bundle savedInstanceState) {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES);
         super.onCreate(savedInstanceState);
+        session = new ViewModelProvider(this).get(SessionViewModel.class);
+        // Revalidate before inflating/restoring business Fragments. A READY
+        // emitted by Login must not launch their requests under its old ticket.
+        session.resume();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         EdgeToEdge.enable(this);
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
-        ViewCompat.setOnApplyWindowInsetsListener(binding.getRoot(), (view, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            return insets;
-        });
-        session = new ViewModelProvider(this).get(SessionViewModel.class);
+        androidx.core.view.WindowInsetsControllerCompat systemBarAppearance = androidx.core.view.WindowCompat.getInsetsController(
+                getWindow(),
+                getWindow().getDecorView()
+        );
+        systemBarAppearance.setAppearanceLightStatusBars(false);
+        systemBarAppearance.setAppearanceLightNavigationBars(false);
+        ViewCompat.setOnApplyWindowInsetsListener(
+                binding.getRoot(),
+                (view, insets) -> {
+                    Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                    Insets keyboard = insets.getInsets(WindowInsetsCompat.Type.ime());
+                    view.setPadding(
+                            bars.left,
+                            bars.top,
+                            bars.right,
+                            Math.max(bars.bottom, keyboard.bottom)
+                    );
+                    return WindowInsetsCompat.CONSUMED;
+                }
+        );
+        binding.shell.addOnLayoutChangeListener(
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                    int width = Math.min(
+                            binding.shell.getWidth(),
+                            getResources().getDimensionPixelSize(R.dimen.page_max_width)
+                    );
+                    if (width > 0 && binding.navHost.getLayoutParams().width != width) {
+                        android.view.ViewGroup.LayoutParams params = binding.navHost.getLayoutParams();
+                        params.width = width;
+                        binding.navHost.setLayoutParams(params);
+                    }
+                }
+        );
         NavHostFragment host = (NavHostFragment) getSupportFragmentManager().findFragmentById(R.id.navHost);
         nav = host.getNavController();
-        nav.addOnDestinationChangedListener((controller, destination, args) -> {
-            AuthRepository.State state = session.state().getValue();
-            if (state.phase != AuthRepository.Phase.READY
-                    || !ScreenNavigator.allowed(state.profile, destination.getId())) {
-                binding.shell.setVisibility(View.GONE);
-                if (state.phase == AuthRepository.Phase.READY) {
-                    nav.navigate("OFFICER".equals(state.profile.role) ? R.id.officerFragment : R.id.homeFragment,
-                            null, new NavOptions.Builder().setPopUpTo(R.id.mainNavigation, false).build());
-                    binding.shell.setVisibility(View.VISIBLE);
+        nav.addOnDestinationChangedListener(
+                (controller, destination, args) -> {
+                    AuthRepository.State state = session.state().getValue();
+                    if (state.phase != AuthRepository.Phase.READY || !ScreenNavigator.allowed(
+                            state.profile,
+                            destination.getId()
+                    )) {
+                        binding.shell.setVisibility(View.GONE);
+                        if (state.phase == AuthRepository.Phase.READY) {
+                            nav.navigate(
+                                    "OFFICER".equals(state.profile.role) ? R.id.officerFragment :
+                                            R.id.homeFragment,
+                                    null,
+                                    new NavOptions.Builder().setPopUpTo(
+                                            R.id.mainNavigation,
+                                            false
+                                    ).build()
+                            );
+                            binding.shell.setVisibility(View.VISIBLE);
+                        }
+                    } else {
+                        applyPalette(
+                                "CUSTOMER".equals(state.profile.role) &&
+                                        destination.getId() != R.id.homeFragment
+                        );
+                        if (destination.getId() == R.id.homeFragment) {
+                            binding.toolbar.setTitle(R.string.app_name);
+                            android.graphics.drawable.Drawable logo = androidx.appcompat.content.res.AppCompatResources.getDrawable(
+                                    this,
+                                    R.drawable.logo_monebank
+                            );
+                            int width = Math.round(28 * getResources().getDisplayMetrics().density);
+                            logo.setBounds(0, 0, width, Math.round(width * 1184f / 1920f));
+                            binding.toolbar.setLogo(logo);
+                            for (int i = 0; i < binding.toolbar.getChildCount(); i++) {
+                                View child = binding.toolbar.getChildAt(i);
+                                if (child instanceof android.widget.ImageView &&
+                                        ((android.widget.ImageView) child).getDrawable() == logo) {
+                                    android.view.ViewGroup.LayoutParams params = child.getLayoutParams();
+                                    params.width = width;
+                                    params.height = Math.round(width * 1184f / 1920f);
+                                    if (params instanceof android.view.ViewGroup.MarginLayoutParams) {
+                                        ((android.view.ViewGroup.MarginLayoutParams) params).setMarginEnd(
+                                                Math.round(
+                                                        12 *
+                                                                getResources().getDisplayMetrics().density
+                                                )
+                                        );
+                                    }
+                                    child.setLayoutParams(params);
+                                }
+                            }
+                        } else {
+                            binding.toolbar.setLogo(null);
+                            binding.toolbar.setTitle(destination.getLabel());
+                        }
+                        boolean detail = destination.getId() == R.id.accountDetailFragment ||
+                                destination.getId() == R.id.customerEditorFragment;
+                        binding.toolbar.setNavigationIcon(
+                                detail ?
+                                        androidx.appcompat.content.res.AppCompatResources.getDrawable(
+                                                this,
+                                                R.drawable.ic_back
+                                        ) : null
+                        );
+                        if (binding.toolbar.getNavigationIcon() != null)
+                            binding.toolbar.getNavigationIcon().mutate().setTint(
+                                    themeColor(
+                                            new androidx.appcompat.view.ContextThemeWrapper(
+                                                    this,
+                                                    "CUSTOMER".equals(state.profile.role) &&
+                                                            destination.getId() !=
+                                                                    R.id.homeFragment ?
+                                                            R.style.Theme_MoneBank_Customer :
+                                                            R.style.Theme_MoneBank
+                                            ),
+                                            R.attr.mbTextPrimary
+                                    )
+                            );
+                        binding.toolbar.setNavigationContentDescription(R.string.action_up);
+                    }
                 }
-            } else binding.toolbar.setTitle(destination.getLabel());
-        });
-        binding.btnLogout.setOnClickListener(view -> session.signOut());
+        );
+        binding.toolbar.setNavigationOnClickListener(view -> getOnBackPressedDispatcher().onBackPressed());
+        binding.btnSessionLogout.setOnClickListener(view -> session.signOut());
         binding.btnRetry.setOnClickListener(view -> session.resume());
-        session.state().observe(this, state -> { if (foreground) render(state); });
+        session.state().observe(
+                this,
+                state -> {
+                    if (foreground) render(state);
+                }
+        );
     }
 
-    @Override protected void onResume() {
+    @Override
+    protected void onResume() {
         super.onResume();
         session.resume();
         foreground = true;
         render(session.state().getValue());
     }
 
-    @Override protected void onPause() {
+    @Override
+    protected void onPause() {
         foreground = false;
         binding.shell.setVisibility(View.GONE);
         super.onPause();
@@ -75,25 +193,37 @@ public final class MainActivity extends AppCompatActivity {
     private void render(AuthRepository.State state) {
         if (isFinishing()) return;
         boolean ready = state.phase == AuthRepository.Phase.READY;
+        binding.btnSessionLogout.setVisibility(ready ? View.GONE : View.VISIBLE);
         binding.shell.setVisibility(ready ? View.VISIBLE : View.GONE);
         binding.tvSessionMessage.setVisibility(ready ? View.GONE : View.VISIBLE);
         binding.progressSession.setVisibility(state.busy() ? View.VISIBLE : View.GONE);
-        binding.btnRetry.setVisibility(state.phase == AuthRepository.Phase.RETRY
-                || state.phase == AuthRepository.Phase.DENIED ? View.VISIBLE : View.GONE);
+        binding.btnRetry.setVisibility(
+                state.phase == AuthRepository.Phase.RETRY ||
+                        state.phase == AuthRepository.Phase.DENIED ? View.VISIBLE : View.GONE
+        );
         if (state.phase == AuthRepository.Phase.SIGNED_OUT) {
-            startActivity(new Intent(this, LoginActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            startActivity(
+                    new Intent(
+                            this,
+                            LoginActivity.class
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            );
             finish();
             return;
         }
         if (!ready) {
+            applyPalette(false);
             // Remove the old user's view/back stack before retry or a different session.
             renderedIdentity = null;
+            displayedProfileUid = null;
+            displayedProfileName = "";
             if (nav.getCurrentDestination() != null) nav.popBackStack(R.id.mainNavigation, true);
             binding.navigation.getMenu().clear();
-            binding.tvSessionMessage.setText(state.phase == AuthRepository.Phase.DENIED
-                    ? R.string.profile_denied : state.phase == AuthRepository.Phase.RETRY
-                    ? R.string.backend_unavailable : R.string.profile_loading);
+            binding.tvSessionMessage.setText(
+                    state.phase == AuthRepository.Phase.DENIED ? R.string.profile_denied :
+                            state.phase == AuthRepository.Phase.RETRY ?
+                                    R.string.backend_unavailable : R.string.profile_loading
+            );
             return;
         }
         String identity = state.profile.uid + ":" + state.profile.role;
@@ -101,18 +231,130 @@ public final class MainActivity extends AppCompatActivity {
             renderedIdentity = identity;
             boolean officer = "OFFICER".equals(state.profile.role);
             binding.navigation.getMenu().clear();
-            binding.navigation.inflateMenu(officer ? R.menu.officer_navigation : R.menu.customer_navigation);
+            binding.navigation.inflateMenu(
+                    officer ? R.menu.officer_navigation : R.menu.customer_navigation
+            );
             NavGraph graph = nav.getNavInflater().inflate(R.navigation.main_navigation);
             graph.setStartDestination(officer ? R.id.officerFragment : R.id.homeFragment);
             nav.setGraph(graph);
             NavigationUI.setupWithNavController(binding.navigation, nav);
-            binding.navigation.setOnItemSelectedListener(item ->
-                    session.state().getValue().phase == AuthRepository.Phase.READY
-                            && ScreenNavigator.allowed(session.state().getValue().profile, item.getItemId())
-                            && NavigationUI.onNavDestinationSelected(item, nav));
+            binding.navigation.setOnItemSelectedListener(
+                    item -> session.state().getValue().phase == AuthRepository.Phase.READY &&
+                            ScreenNavigator.allowed(
+                                    session.state().getValue().profile,
+                                    item.getItemId()
+                            ) && NavigationUI.onNavDestinationSelected(item, nav)
+            );
+            binding.navigation.setOnItemReselectedListener(
+                    item -> {
+                        if (session.state().getValue().phase == AuthRepository.Phase.READY &&
+                                ScreenNavigator.allowed(
+                                        session.state().getValue().profile,
+                                        item.getItemId()
+                                ) && nav.getCurrentDestination() != null &&
+                                nav.getCurrentDestination().getId() != item.getItemId()) {
+                            if (!nav.popBackStack(item.getItemId(), false))
+                                nav.navigate(item.getItemId());
+                        }
+                    }
+            );
         }
         if (!ScreenNavigator.allowed(state.profile, nav.getCurrentDestination().getId())) {
-            nav.navigate("OFFICER".equals(state.profile.role) ? R.id.officerFragment : R.id.homeFragment);
+            nav.navigate(
+                    "OFFICER".equals(state.profile.role) ? R.id.officerFragment :
+                            R.id.homeFragment
+            );
         }
     }
+
+    public void displayProfileName(String uid, String name) {
+        AuthRepository.State state = session.state().getValue();
+        if (state.phase == AuthRepository.Phase.READY && state.profile.uid.equals(uid)) {
+            displayedProfileUid = uid;
+            displayedProfileName = name;
+        }
+    }
+
+    public String profileDisplayName(String uid) {
+        if (uid.equals(displayedProfileUid)) return displayedProfileName;
+        AuthRepository.State state = session.state().getValue();
+        return state.phase == AuthRepository.Phase.READY && uid.equals(state.profile.uid) ?
+                state.profile.displayName : "";
+    }
+
+    public static android.content.Context screenContext(androidx.fragment.app.Fragment fragment) {
+        AuthRepository.State state = AuthRepository.getInstance().state().getValue();
+        boolean light = state.phase == AuthRepository.Phase.READY &&
+                "CUSTOMER".equals(state.profile.role) &&
+                !(fragment instanceof com.example.monebank.ui.HomeFragment);
+        return new androidx.appcompat.view.ContextThemeWrapper(
+                fragment.requireContext(),
+                light ? R.style.Theme_MoneBank_Customer : R.style.Theme_MoneBank
+        );
+    }
+
+    public static android.view.LayoutInflater screenInflater(
+            androidx.fragment.app.Fragment fragment,
+            android.view.LayoutInflater inflater
+    ) {
+        return inflater.cloneInContext(screenContext(fragment));
+    }
+
+    public static int themeColor(android.content.Context context, int attribute) {
+        android.util.TypedValue value = new android.util.TypedValue();
+        if (!context.getTheme().resolveAttribute(attribute, value, true))
+            throw new IllegalArgumentException("Missing semantic color");
+        return value.resourceId == 0 ? value.data : androidx.core.content.ContextCompat.getColor(
+                context,
+                value.resourceId
+        );
+    }
+
+    private void applyPalette(boolean light) {
+        android.content.Context context = new androidx.appcompat.view.ContextThemeWrapper(
+                this,
+                light ? R.style.Theme_MoneBank_Customer : R.style.Theme_MoneBank
+        );
+        int background = themeColor(context, R.attr.mbBackground);
+        int surface = themeColor(context, R.attr.mbSurface);
+        int primary = themeColor(context, R.attr.mbBrand);
+        int secondary = themeColor(context, R.attr.mbTextSecondary);
+        binding.getRoot().setBackgroundColor(background);
+        binding.shell.setBackgroundColor(background);
+        binding.toolbar.setBackgroundColor(surface);
+        binding.toolbar.setTitleTextColor(themeColor(context, R.attr.mbWordmark));
+        if (binding.toolbar.getNavigationIcon() != null)
+            binding.toolbar.getNavigationIcon().mutate().setTint(
+                    themeColor(
+                            context,
+                            R.attr.mbTextPrimary
+                    )
+            );
+        binding.navigation.setBackgroundColor(surface);
+        android.content.res.ColorStateList navigationColors = new android.content.res.ColorStateList(
+                new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                new int[]{primary, secondary}
+        );
+        binding.navigation.setItemIconTintList(navigationColors);
+        binding.navigation.setItemTextColor(navigationColors);
+        binding.navigation.setItemActiveIndicatorColor(
+                android.content.res.ColorStateList.valueOf(
+                        themeColor(context, R.attr.mbSurfaceSoft)
+                )
+        );
+        androidx.core.view.WindowInsetsControllerCompat bars = androidx.core.view.WindowCompat.getInsetsController(
+                getWindow(),
+                getWindow().getDecorView()
+        );
+        bars.setAppearanceLightStatusBars(light);
+        bars.setAppearanceLightNavigationBars(light);
+        if (android.os.Build.VERSION.SDK_INT < 27)
+            getWindow().setNavigationBarColor(
+                    androidx.core.content.ContextCompat.getColor(
+                            this,
+                            R.color.background
+                    )
+            );
+    }
+
 }

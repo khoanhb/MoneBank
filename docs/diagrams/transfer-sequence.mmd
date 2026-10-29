@@ -1,13 +1,18 @@
 sequenceDiagram
     autonumber
     actor KH as Khách hàng
-    participant UI as Android dự kiến
+    participant UI as Android Java / ViewModel
+    participant SDK as Firestore Android SDK / Rules
     participant API as Router / security
-    participant S as Transaction service dự kiến
+    participant S as Transaction service đang dở
     participant DB as Firestore
     participant W as Worker dự kiến
     participant P as DemoBank API dự kiến
-    Note over KH,P: Thiết kế trước triển khai nghiệp vụ. tiền thử, không phải chức năng đã nghiệm thu
+    Note over KH,P: Thiết kế đích. engine/UI có source dở, chưa nghiệm thu tiền đầu cuối
+    UI->>SDK: Query accounts.ownerUid == UID, Source.SERVER
+    SDK->>DB: Kiểm users ACTIVE + role hợp lệ + owner
+    DB-->>SDK: Accounts của UID
+    SDK-->>UI: Chỉ áp dụng nếu UID/generation còn khớp
     KH->>UI: Chọn nguồn / đích / tiền
     UI->>API: POST operation + Bearer token + Idempotency-Key
     API->>DB: Xác minh UID, đọc role/status và quyền nguồn
@@ -28,7 +33,7 @@ sequenceDiagram
             S-->>API: Reject. không đổi tiền
             Note over S,DB: Attempt sai được lưu có kiểm soát. không write rồi throw làm rollback attempt
         else Chuyển nội bộ hợp lệ
-            S->>DB: Consume counter/proof + debit/credit + entries + SUCCEEDED
+            S->>DB: Consume counter/proof + debit/credit + entries + SUCCEEDED + history views mỗi UID
         else Chuyển DemoBank hợp lệ
             S->>DB: Consume auth + reserve tiền + PENDING_EXTERNAL + outbox
         end
@@ -40,7 +45,7 @@ sequenceDiagram
         P->>P: SQLite atomic: nhận đúng một lần theo transferId
         alt Đối tác xác nhận thành công
             P-->>W: SUCCEEDED hoặc kết quả cũ cùng payload
-            W->>DB: Atomic settle debit + release reserve + ledger
+            W->>DB: Atomic settle debit + release reserve + ledger + history views
         else Từ chối chắc chắn chưa nhận tiền
             P-->>W: REJECTED
             W->>DB: Release reserve + FAILED
@@ -48,6 +53,12 @@ sequenceDiagram
             W->>DB: Giữ PENDING. lên lịch đối soát cùng transferId
             W->>P: Query trạng thái trước retry
         end
+    end
+    opt Đọc lịch sử theo phiên hợp lệ
+        UI->>SDK: clientProfiles/UID/history, accountIds + khoảng tháng UTC + cursor
+        SDK->>DB: Rules owner/ACTIVE. transactions và entries vẫn private
+        DB-->>SDK: View whitelist, không balanceAfter đối tác hoặc raw entries
+        SDK-->>UI: Server snapshot. bỏ callback nếu đổi UID/generation
     end
     opt UI mất response hoặc process restart
         UI->>API: GET trạng thái cùng operationId

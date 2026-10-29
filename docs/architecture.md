@@ -1,6 +1,8 @@
 # Kiến trúc MoneBank
 
-MoneBank dùng Android Java/XML/ViewBinding, Firebase Authentication và backend FastAPI truy cập Firestore. Android chính ở `android/`, package `com.example.monebank`, có LoginActivity → `/me` → MainActivity và một navigation graph có guard theo role. Trang chủ/dịch vụ/lịch sử/công việc là shell có nhãn chưa triển khai nghiệp vụ; hồ sơ hiển thị danh tính phiên server. Project tập giữ riêng ngoài source nộp.
+MoneBank dùng Android Java/XML/ViewBinding, package `com.example.monebank`, Firebase Authentication và Firestore. Luồng ứng dụng hiện tại vẫn là LoginActivity → API `/me` → MainActivity, với navigation guard theo vai trò. Hồ sơ/account/provisioning đang đọc qua API; SDK Firestore và Firebase AI Logic đã được thêm làm nền cho chuyển đổi. Chưa nối SDK vào các màn nghiệp vụ hoặc tạo view trên cloud.
+
+Thiết kế đích: View → ViewModel → Repository → Auth/Firestore SDK cho phiên và dữ liệu đọc an toàn, AI Logic Java cho hỏi đáp. API giữ lệnh quản trị/định danh, tiền, TOTP/KYC, VNPay/DemoBank và routing có secret. SDK không ghi số dư và không thay kiểm quyền của backend Admin.
 
 ## Thành phần và trách nhiệm
 
@@ -9,7 +11,7 @@ MoneBank dùng Android Java/XML/ViewBinding, Firebase Authentication và backend
 | `AuthRepository` | Phiên dùng chung trong process, Firebase sign-in/token, `/me`, kiểm UID/generation/thời hạn; state không chứa password/token |
 | `SessionViewModel` | LiveData và thao tác signIn/resume/signOut; không giữ View/Activity |
 | `ApiClient` | HTTP ngoài main thread, Bearer, timeout, no-cache/no-redirect và kiểm contract `/me`; không log token/body |
-| `LoginActivity` | Validation email/password, giữ nguyên password; render loading/error/retry và chuyển shell khi READY |
+| `LoginActivity` | SĐT/password, ghi nhớ tên/SĐT, email reset/Hỗ trợ; chuyển shell khi READY, không lưu password |
 | `MainActivity` / Fragment | Shell ẩn khi kiểm phiên; menu KH/NV, guard destination và xóa navigation khi quyền chưa hợp lệ |
 | `ScreenNavigator` | Allowlist destination theo role server; không cấp quyền API |
 | `backend/main.py` | Tạo FastAPI app, lifespan khởi tạo/đóng tài nguyên, middleware và đăng ký router |
@@ -17,10 +19,10 @@ MoneBank dùng Android Java/XML/ViewBinding, Firebase Authentication và backend
 | `backend/config.py` | Kiểm cấu hình và tách cloud với emulator |
 | `backend/database.py` | Khởi tạo Firebase Admin/Firestore; không chứa route hoặc logic số dư |
 | `backend/security.py` | Verify token, thời hạn/revoked/disabled, role từ Firestore |
-| `backend/services/` | Vị trí dự kiến cho nghiệp vụ hồ sơ, tài khoản, giao dịch, KYC và tích hợp |
-| `backend/schemas.py` | Pydantic response schema cho health, phiên đăng nhập và kiểm quyền nhân viên; bổ sung request schema khi có nghiệp vụ ghi |
+| `backend/services/` | customer_service: whitelist/audit/provisioning; account_service: reservation/account nguyên tử; transaction_service: draft/confirm/history còn dở, chưa nghiệm thu tiền đầu cuối |
+| `backend/schemas.py` | Pydantic response phiên và request hồ sơ/mở tài khoản, extra=forbid; không echo input nhạy cảm khi lỗi validation |
 
-Hiện tạo router health, users và officers vì đã có endpoint tương ứng. Các router/service khác chỉ được tạo khi chức năng cần đến, không sinh file trống.
+Router health/users/officers/banking gắn dependency principal/officer trước khi gọi service. BankRepository dùng cùng AuthRepository cho token và generation/UID guard; chỉ refresh một lần khi API nghiệp vụ trả 401. Account/Profile/OfficerViewModel giữ state và request ngoài View. OfficerViewModel giữ requestId/payload không mật khẩu trong state và vùng lưu riêng theo UID để khôi phục cấu hình/process; sau mở lại phải kiểm server trước khi tiếp tục. Fragment không tự tạo Firebase user.
 
 ```mermaid
 flowchart LR
@@ -29,12 +31,15 @@ flowchart LR
     Router --> Verify[Kiểm token và trạng thái Auth]
     Verify --> DB[Firestore users/uid]
     DB --> Role[ACTIVE và CUSTOMER hoặc OFFICER]
-    Client --> Rules[Firestore trực tiếp bị rules chặn]
+    Client -.-> Rules[Thiết kế đọc mobile SDK: ACTIVE và owner]
+    Rules -.-> Views[clientProfiles / accounts / history]
 ```
 
 ## Xác thực và dữ liệu
 
-UID lấy từ token đã verify; UID/role client gửi không cấp quyền. Backend đọc role/status từ users/uid mỗi request. Thiếu hồ sơ, hồ sơ khóa hoặc role lạ bị từ chối. Deny-all Firestore rules bảo vệ đường client; Admin SDK vẫn cần IAM và kiểm quyền backend.
+Đăng nhập SĐT + mật khẩu qua backend tra chỉ mục `loginPhones` duy nhất, kiểm mật khẩu bằng Firebase Auth REST rồi trả custom token cho cùng UID. Android đổi custom token lấy phiên Firebase và kiểm `/me` trước khi mở shell. Chỉ mục HMAC dùng khóa server riêng; Firebase tiếp tục lưu và kiểm mật khẩu. Khôi phục đối chiếu hồ sơ demo rồi gửi Firebase password-reset link tới email đã đăng ký. Luồng này không dùng Phone Authentication. Các hồ sơ cũ cần migration có kiểm target; không tự tạo danh tính thay thế.
+
+UID lấy từ token đã verify; UID/role client gửi không cấp quyền. Backend đọc role/status từ users/uid mỗi request. Thiếu hồ sơ, hồ sơ khóa hoặc role lạ bị từ chối. Rules trong source cho đọc chọn lọc profile/account/history và chặn mọi mobile write; chưa triển khai Rules này lên cloud. Admin SDK bỏ qua Rules nên vẫn phải kiểm IAM/quyền API.
 
 Role chỉ tồn tại trong state READY sau `/me` hợp lệ. Foreground/reopen phải kiểm lại server. SDK có thể làm mới token hết hạn; backend 401 đóng phiên, 403 chặn shell, lỗi dịch vụ cho retry/logout. Timer ẩn shell và kiểm lại khi token tới hạn. Disable/revoke/đổi role được phát hiện ở request tiếp theo; chưa có kênh đẩy thu hồi tức thì.
 
@@ -42,11 +47,11 @@ Generation tăng khi đăng nhập, logout hoặc kiểm phiên mới. Callback 
 
 Cloud không được nhận biến emulator. Emulator bắt buộc project demo- và host loopback. Anonymous credential chỉ dùng trong emulator; cloud dùng Application Default Credentials. Không đặt service account trong Android hoặc Git.
 
-Middleware trả Cache-Control: no-store. /health là liveness, không phải readiness DB. Các endpoint hiện có giữ nguyên URL khi tách router; chưa chuyển prefix API hoặc thêm nghiệp vụ.
+Middleware trả Cache-Control: no-store. /health là liveness, không phải readiness DB. `/me` và `/officer/check` giữ URL/contract phiên; API nghiệp vụ dùng `/api/v1`. Mọi lỗi nghiệp vụ có code và requestId an toàn; validation không echo password/request input.
 
 ## Dữ liệu khởi tạo và ngân hàng mô phỏng
 
-`backend/seed.py` hiện chỉ bootstrap một hồ sơ OFFICER/ACTIVE cho Auth user đang hoạt động, bằng lệnh local có mode/project/UID xác nhận và email đối chiếu. Mặc định dry-run; chỉ create hồ sơ thiếu, không update hoặc xóa hồ sơ có sẵn. Không có endpoint cấp role hoặc self-register. `fixtures/data.json` cho dữ liệu nghiệp vụ vẫn chưa tạo.
+`backend/seed.py` bootstrap một hồ sơ OFFICER/ACTIVE cho Auth user đang hoạt động, bằng lệnh local có mode/project/UID xác nhận và email đối chiếu. Mặc định dry-run; chỉ create hồ sơ thiếu, không update hoặc xóa hồ sơ có sẵn. Không có endpoint cấp role hoặc self-register. Tùy chọn `--demo-account-id` dùng cùng xác nhận target để tạo một opening ledger cố định 1.000.000 VND trên checking rỗng, chỉ trong demo-monebank-test emulator; có capital đối ứng không owner KH và hai entries cùng transaction. Không bật KYC, không seed/reset cloud.
 
 `demobank.py` là ứng dụng mô phỏng ngân hàng phía nhận. `schema.sql` chỉ định nghĩa SQLite của DemoBank. Firestore MoneBank dùng thiết kế collection và kiểm tra phía server, không dùng SQL schema này. Các file ngân hàng mô phỏng chưa được tạo trong runtime hiện tại.
 
@@ -56,8 +61,36 @@ Xem [kiểm thử xác thực và phân quyền](test-results/authentication.md)
 
 Firestore cloud Standard `(default)` tại Singapore đã tạo trên Spark, deny-all rules hiện trên Console. Credential backend riêng đã kiểm đọc Auth và Firestore thành công; bài thử Android cloud đã đạt sau đăng nhập đúng user và xử lý lệch đồng hồ phát hành token 1 giây. Backend cho phép lệch iat/auth_time tối đa 5 giây; exp vẫn phải lớn hơn thời gian hiện tại, revoked/disabled/project/signature vẫn được kiểm.
 
-Bộ sơ đồ nguồn: [kiến trúc](diagrams/architecture.mmd), [use case](diagrams/use-cases.puml), [class](diagrams/class-diagram.mmd), [ERD](diagrams/database.mmd), [sequence chuyển tiền](diagrams/transfer-sequence.mmd). Đã kiểm/render bản đầu; bản use case người que đã kiểm cú pháp, ảnh render tương ứng chưa cập nhật. Chưa có tài khoản ngân hàng, chuyển tiền, TOTP/KYC hoặc tích hợp thanh toán/bản đồ/chatbot trong ứng dụng. Phần thiết kế dự kiến phải được đối chiếu khi triển khai.
+Bộ sơ đồ nguồn: [kiến trúc](diagrams/architecture.mmd), [use case](diagrams/use-cases.puml), [class](diagrams/class-diagram.mmd), [ERD](diagrams/database.mmd), [sequence chuyển tiền](diagrams/transfer-sequence.mmd). Các sơ đồ phân biệt source hiện có và thiết kế cần nối. Engine TOTP/tiền và UI transfer có source đang dở; KYC/provider/map/chat chưa thành luồng ứng dụng. Không dùng sơ đồ hoặc spike thay nghiệm thu đầu cuối.
 
 ## Căn cứ kỹ thuật
 
 Việc tách endpoint dựa trên [APIRouter của FastAPI](https://fastapi.tiangolo.com/tutorial/bigger-applications/); schema trả về dựa trên [response_model](https://fastapi.tiangolo.com/tutorial/response-model/) và [Pydantic BaseModel](https://docs.pydantic.dev/latest/concepts/models/). Tên main.py/schemas.py là lựa chọn tổ chức của project, không phải tên file bắt buộc của framework. Kết nối backend dùng [Firebase Admin SDK](https://firebase.google.com/docs/admin/setup); server SDK bỏ qua [Security Rules](https://firebase.google.com/docs/firestore/security/get-started) nên kiểm quyền backend vẫn cần thiết.
+
+## Provisioning và ranh giới dữ liệu
+
+Auth và Firestore không chia sẻ transaction. Request server lưu desiredUid/accountId trước khi tạo Auth disabled. Firestore transaction tạo profile PROVISIONING, account KYC_PENDING/balance 0 và số TK duy nhất; sau đó Admin enable Auth, cuối cùng transaction đổi profile ACTIVE và request DONE kèm audit. Nếu enable xong mà bước cuối lỗi, identity có thể login Firebase nhưng API vẫn từ chối profile chưa ACTIVE. Retry đọc cùng request, không xóa user tồn tại, không đặt lại password. Xem [quy tắc và trạng thái](business-rules.md).
+
+Query API hiện dùng: accounts.ownerUid == uid, users.email == email hoặc users.phone == phone (tìm KH giới hạn 20). Hồ sơ phiên cũ thiếu email dùng exact Admin Auth lookup rồi get users/uid. Index composite transactions của engine được giữ; index history mới chỉ là cấu hình source, chưa triển khai cloud. Emulator không kiểm bắt buộc index như cloud và không chứng minh quyền IAM.
+
+## Hợp đồng dữ liệu đọc bằng SDK
+
+| Đường dẫn | Trường được phép/nguồn ghi | Quyền mobile |
+|---|---|---|
+| `users/{uid}` | Identity, role/status/KYC và số định danh thô; server | Private, kể cả owner |
+| `clientProfiles/{uid}` | uid, role, status, displayName, phone, email, dateOfBirth, identityType, identityNumberMasked, contactAddress, version, kycStatus; server whitelist | Chỉ owner get; users phải ACTIVE/role CUSTOMER hoặc OFFICER; UID/role/status view phải khớp. Không list/write |
+| `accounts/{accountId}` | ownerUid, accountNumber, type, status, currency, balanceVnd, reservedVnd, createdAt; server | Owner get/query, kể cả account KYC_PENDING để xem thông tin; không write hoặc quyền giao dịch offline |
+| `clientProfiles/{uid}/history/{transactionId}` | transactionId, type, amountVnd, status, createdAt, direction, accountIds, counterpartyName, counterpartyAccountNumber, memo; server | Owner ACTIVE get/query trong đúng subcollection; không collection-group hoặc write |
+| `transactions/{id}/entries`, operations, securityFactors, loginPhones, accountNumbers, provisioningRequests, auditEvents, outbox, kycCases, biometricProofs | Nguồn chuẩn và dữ liệu kiểm soát | Private; API lọc theo quyền |
+
+Các collection hợp đồng/policy/bill/order/catalog/branch vẫn deny trong Rules hiện tại; chỉ mở khi có chức năng, schema và test tương ứng. Rules không che từng field trong một document: nguồn ghi account/history phải tuân thủ whitelist, không nhét secret hoặc entry/balance của đối tác. Profile get còn kiểm hasOnly để view sai schema bị từ chối.
+
+View profile phải được ghi cùng transaction/batch với nguồn `users` khi cập nhật, cho cả KH/NV và các boundary provisioning/recovery; không mirror toàn DB hoặc đồng bộ bằng Functions. History dùng transactionId ổn định, ghi view cho từng UID tham gia cùng commit tiền/state/ledger. accountIds chỉ chứa account của UID đang xem; tự chuyển giữa hai account cùng UID dùng một view có direction SELF. View chưa được server hiện tại tạo: cần migration có target/dry-run và test riêng, không tự sửa dữ liệu cloud.
+
+Query profile dùng document get `Source.SERVER`. Account list bắt buộc `whereEqualTo("ownerUid", uid)`; Rules không lọc hộ query không owner. History dùng subcollection của UID, `array-contains accountIds` khi lọc account, khoảng tháng `[start,end)` đổi từ Asia/Ho_Chi_Minh sang UTC; order createdAt DESC rồi documentId DESC, limit và `startAfter(snapshot)`. Composite index trong firestore.indexes.json phục vụ accountIds + createdAt + documentId; list toàn history chỉ order theo createdAt/documentId. Không dùng collection-group hoặc đọc ledger thô.
+
+Trước khi dùng SDK trong Repository, thiết lập `MemoryCacheSettings` trước request đầu tiên. Memory cache vẫn có thể giữ dữ liệu UID cũ trong process; không lấy cache làm quyền. Thiết kế phiên yêu cầu forced token refresh rồi profile `Source.SERVER` trước READY khi reopen/foreground, kiểm UID/generation cho callback, gỡ listener và bỏ dữ liệu khi logout/đổi UID. Đây là phần chưa chuyển của ứng dụng; `/me` và API reads được giữ khi còn caller. Token refresh không thay recent-login/auth_time của TOTP.
+
+Firebase AI Logic Java/Futures đã thử Gemini Developer API trên Spark: App Check debug token hợp lệ, gemini-3.5-flash-lite trả lời tiếng Việt trong3,489giây. Đây là thử nền một prompt, chưa có ChatRepository/UI/schema action. Model được chọn sau khi gemini-3.8-flash báo high demand; không đổi backend/provider/key hoặc billing. Quota free tier của model3.5 tại thời điểm kiểm:15request/phút,500request/ngày,250.000input token/phút. Input token/ngày hiển thị Unlimited nhưng vẫn chịu giới hạn request/phút/ngày; không dùng các dòng Paid Tier/Batch cho Spark. Quota có thể thay đổi và một request thành công không bảo đảm độ trễ/khả dụng. Xem [models](https://firebase.google.com/docs/ai-logic/models), [quota](https://firebase.google.com/docs/ai-logic/quotas).
+
+App Check debug chỉ đóng gói ở variant debug và khởi tạo trong instrumentation để thử emulator, không đóng gói vào release. Release cần provider production và kiểm attestation theo kênh phân phối thực tế. App Check xác minh app, không thay phiên người dùng/quyền ngân hàng. Chatbot sau này vẫn cần guard phiên, context theo UID và action allowlist; không tự tạo giao dịch. Request thử có timeout SDK30giây, future40giây và cancellation, không block main thread của ứng dụng.

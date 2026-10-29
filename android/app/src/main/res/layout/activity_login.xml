@@ -1,84 +1,164 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/main"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fillViewport="true"
-    tools:context=".LoginActivity">
+        android:id="@+id/main"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:background="?attr/mbBackground">
 
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="24dp">
-
-        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/login_title"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+            android:orientation="vertical"
+            android:padding="@dimen/page_padding"
+            android:layout_gravity="center_horizontal">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:labelFor="@id/editEmail"
-            android:text="@string/email_label" />
+        <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
 
-        <EditText
-            android:id="@+id/editEmail"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:hint="@string/email_hint"
-            android:inputType="textEmailAddress"
-            android:autofillHints="username"
-            android:singleLine="true"
-            android:imeOptions="actionNext" />
+            <ImageView
+                    android:layout_width="88dp"
+                    android:layout_height="wrap_content"
+                    android:src="@drawable/logo_monebank"
+                    android:scaleType="fitCenter"
+                    android:importantForAccessibility="no"
+                    android:adjustViewBounds="true" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:labelFor="@id/editPassword"
-            android:text="@string/password_label" />
+            <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/Text.MoneBank.Title"
+                    android:text="@string/app_name"
+                    android:layout_marginTop="12dp" />
+        </LinearLayout>
 
-        <!-- Che mật khẩu khi nhập và không lưu nội dung qua trạng thái View -->
-        <EditText
-            android:id="@+id/editPassword"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:hint="@string/password_hint"
-            android:inputType="textPassword"
-            android:autofillHints="password"
-            android:saveEnabled="false"
-            android:singleLine="true"
-            android:imeOptions="actionDone" />
+        <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="48dp">
 
-        <Button
-            android:id="@+id/btnLogin"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:minHeight="48dp"
-            android:text="@string/login_button" />
+            <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/Text.MoneBank.Title"
+                    android:text="@string/login_welcome"
+                    android:id="@+id/tvWelcome" />
 
-        <ProgressBar android:id="@+id/progressSession"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_gravity="center" android:visibility="gone" />
-        <TextView android:id="@+id/tvSessionMessage"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="16dp" android:accessibilityLiveRegion="polite"
-            android:text="@string/login_help" />
-        <Button android:id="@+id/btnRetry"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="48dp" android:text="@string/action_retry" android:visibility="gone" />
-        <Button android:id="@+id/btnLogout"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="48dp" android:text="@string/action_logout" android:visibility="gone" />
+            <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/Text.MoneBank.Label"
+                    android:text="@string/login_caption"
+                    android:layout_marginTop="@dimen/space_8" />
 
+            <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/editEmailLayout"
+                    style="@style/Widget.MoneBank.Input"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_12"
+                    android:hint="@string/login_phone_label">
+
+                <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/editEmail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="56dp"
+                        android:inputType="phone"
+                        android:autofillHints="username"
+                        android:singleLine="true"
+                        android:imeOptions="actionNext" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/editPasswordLayout"
+                    style="@style/Widget.MoneBank.Input"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_12"
+                    android:hint="@string/password_label">
+
+                <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/editPassword"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="56dp"
+                        android:inputType="textPassword"
+                        android:autofillHints="password"
+                        android:saveEnabled="false"
+                        android:singleLine="true"
+                        android:imeOptions="actionDone" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnLogin"
+                    style="@style/Widget.MoneBank.Button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/login_button" />
+
+            <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnOtherAccount"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/other_account"
+                    android:minHeight="48dp"
+                    style="@style/Widget.MoneBank.TextButton"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="0dp" />
+
+            <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="8dp">
+
+                <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnForgotPassword"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/forgot_password"
+                        android:minHeight="48dp"
+                        style="@style/Widget.MoneBank.TextButton"
+                        android:layout_weight="1"
+                        android:gravity="start|center_vertical"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp" />
+
+                <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSupport"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/login_support"
+                        android:minHeight="48dp"
+                        style="@style/Widget.MoneBank.TextButton"
+                        android:layout_weight="1"
+                        android:gravity="end|center_vertical"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp" />
+            </LinearLayout>
+
+            <ProgressBar
+                    android:id="@+id/progressSession"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="center"
+                    android:visibility="gone" />
+
+            <TextView
+                    android:id="@+id/tvSessionMessage"
+                    android:visibility="gone"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/Text.MoneBank.Label"
+                    android:text="@string/login_help"
+                    android:layout_marginTop="@dimen/space_12"
+                    android:accessibilityLiveRegion="polite" />
+
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

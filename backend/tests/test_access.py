@@ -21,8 +21,17 @@ def test_missing_and_invalid_token(emulator):
 
 def test_me_uses_database_role_and_verified_uid(emulator, identities):
     client, _, _ = emulator
-    response = client.get("/me?uid=test-officer&role=OFFICER", headers=headers(identities["customer"]))
-    assert response.json() == {"uid": "test-customer", "role": "CUSTOMER", "status": "ACTIVE"}
+    response = client.get(
+        "/me?uid=test-officer&role=OFFICER",
+        headers=headers(identities["customer"]),
+    )
+    assert response.json() == {
+        "uid": "test-customer",
+        "role": "CUSTOMER",
+        "status": "ACTIVE",
+        "displayName": "Người dùng thử customer",
+        "phone": "+84900000001",
+    }
     assert response.headers["Cache-Control"] == "no-store"
 
 
@@ -41,9 +50,17 @@ def test_disabled_auth_user_denied(emulator, identities):
     assert emulator[0].get("/me", headers=headers(identities["disabled"])).status_code == 401
 
 
-@pytest.mark.parametrize("change", [{"exp": 1}, {"exp": "invalid"}, {"iat": 9999999999},
-                                  {"auth_time": 9999999999}, {"aud": "another-project"},
-                                  {"iss": "https://securetoken.google.com/another-project"}])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"exp": 1},
+        {"exp": "invalid"},
+        {"iat": 9999999999},
+        {"auth_time": 9999999999},
+        {"aud": "another-project"},
+        {"iss": "https://securetoken.google.com/another-project"},
+    ],
+)
 def test_expired_or_wrong_project_token(emulator, identities, change):
     claims = jwt.decode(identities["customer"], options={"verify_signature": False})
     claims.update(change)
@@ -61,10 +78,16 @@ def test_revoked_token_denied(emulator, identities):
     assert emulator[0].get("/me", headers=headers(token)).status_code == 401
 
 
-@pytest.mark.parametrize("field,offset,expected", [
-    ("iat", 1, 200), ("auth_time", 1, 200),
-    ("iat", 7, 401), ("auth_time", 7, 401), ("exp", -1, 401),
-])
+@pytest.mark.parametrize(
+    "field,offset,expected",
+    [
+        ("iat", 1, 200),
+        ("auth_time", 1, 200),
+        ("iat", 7, 401),
+        ("auth_time", 7, 401),
+        ("exp", -1, 401),
+    ],
+)
 def test_timestamp_skew_is_bounded(emulator, identities, field, offset, expected):
     claims = jwt.decode(identities["officer"], options={"verify_signature": False})
     claims[field] = int(time.time()) + offset
@@ -73,15 +96,27 @@ def test_timestamp_skew_is_bounded(emulator, identities, field, offset, expected
 
 
 def test_client_rules_deny_read_write_and_query(emulator, identities):
-    base = ("http://" + os.environ["FIRESTORE_EMULATOR_HOST"]
-            + "/v1/projects/demo-monebank-test/databases/(default)/documents/users")
+    base = (
+        "http://"
+        + os.environ["FIRESTORE_EMULATOR_HOST"]
+        + "/v1/projects/demo-monebank-test/databases/(default)/documents/users"
+    )
     for token in (None, identities["customer"], identities["officer"]):
         authorization = headers(token) if token else {}
         with httpx.Client(headers=authorization, timeout=10) as client:
             assert client.get(base + "/test-customer").status_code == 403
             assert client.get(base).status_code == 403
-            assert client.patch(base + "/test-customer", json={"fields": {"role": {"stringValue": "OFFICER"}}}).status_code == 403
-    assert emulator[2].collection("users").document("test-customer").get().to_dict()["role"] == "CUSTOMER"
+            assert (
+                client.patch(
+                    base + "/test-customer",
+                    json={"fields": {"role": {"stringValue": "OFFICER"}}},
+                ).status_code
+                == 403
+            )
+    assert (
+        emulator[2].collection("users").document("test-customer").get().to_dict()["role"]
+        == "CUSTOMER"
+    )
 
 
 def test_health_is_liveness_only(emulator):
@@ -93,9 +128,13 @@ def test_profile_rechecked_on_every_request(emulator, identities):
     client, _, db = emulator
     ref = db.collection("users").document("test-officer")
     try:
-        assert client.get("/officer/check", headers=headers(identities["officer"])).status_code == 200
+        assert (
+            client.get("/officer/check", headers=headers(identities["officer"])).status_code == 200
+        )
         ref.update({"role": "CUSTOMER"})
-        assert client.get("/officer/check", headers=headers(identities["officer"])).status_code == 403
+        assert (
+            client.get("/officer/check", headers=headers(identities["officer"])).status_code == 403
+        )
         ref.update({"status": "LOCKED"})
         assert client.get("/me", headers=headers(identities["officer"])).status_code == 403
     finally:
@@ -106,19 +145,28 @@ def test_no_client_profile_mutation_endpoint(emulator, identities):
     client, _, db = emulator
     before = db.collection("users").document("test-customer").get().to_dict()
     for path in ("/me", "/users/test-officer", "/officer/check"):
-        response = client.patch(path, headers=headers(identities["customer"]),
-                                json={"uid": "test-officer", "role": "OFFICER",
-                                      "balance": 900000, "kycStatus": "APPROVED"})
+        response = client.patch(
+            path,
+            headers=headers(identities["customer"]),
+            json={
+                "uid": "test-officer",
+                "role": "OFFICER",
+                "balance": 900000,
+                "kycStatus": "APPROVED",
+            },
+        )
         assert response.status_code in {404, 405}
     assert db.collection("users").document("test-customer").get().to_dict() == before
 
 
 def test_bootstrap_officer_local_explicit_target(emulator):
     from backend.seed import bootstrap_officer
+
     # The CLI owns a separate process/app in normal use; use a distinct named app here.
     from unittest.mock import patch
     from firebase_admin import initialize_app, firestore
     from backend.database import _EmulatorCredential
+
     settings = Settings.from_env()
     _, app, db = emulator
     uid = "test-bootstrap-officer"
@@ -130,12 +178,22 @@ def test_bootstrap_officer_local_explicit_target(emulator):
     ref.delete()
 
     def separate_connection(_):
-        other = initialize_app(_EmulatorCredential(), {"projectId": settings.project_id}, name="bootstrap-test")
+        other = initialize_app(
+            _EmulatorCredential(),
+            {"projectId": settings.project_id},
+            name="bootstrap-test",
+        )
         return other, firestore.client(app=other)
 
-    args = dict(settings=settings, project=settings.project_id, mode="emulator",
-                confirm_project=settings.project_id, uid=uid, confirm_uid=uid,
-                expected_email="bootstrap@test.invalid")
+    args = dict(
+        settings=settings,
+        project=settings.project_id,
+        mode="emulator",
+        confirm_project=settings.project_id,
+        uid=uid,
+        confirm_uid=uid,
+        expected_email="bootstrap@test.invalid",
+    )
     with patch("backend.seed.connect", side_effect=separate_connection):
         with pytest.raises(ValueError):
             bootstrap_officer(**{**args, "confirm_project": "wrong-target"}, apply=True)
@@ -153,18 +211,25 @@ def test_bootstrap_officer_local_explicit_target(emulator):
     ref.delete()
 
 
-@pytest.mark.parametrize("mode,project,auth_host,db_host", [
-    ("cloud", "demo-test", "", ""),
-    ("cloud", "real-project", "127.0.0.1:9099", "127.0.0.1:8080"),
-    ("emulator", "real-project", "127.0.0.1:9099", "127.0.0.1:8080"),
-    ("emulator", "demo-test", "", "127.0.0.1:8080"),
-    ("emulator", "demo-test", "remote.example:9099", "127.0.0.1:8080"),
-    ("emulator", "demo-test", "http://127.0.0.1:9099", "127.0.0.1:8080"),
-    ("cloud", "", "", ""),
-])
+@pytest.mark.parametrize(
+    "mode,project,auth_host,db_host",
+    [
+        ("cloud", "demo-test", "", ""),
+        ("cloud", "real-project", "127.0.0.1:9099", "127.0.0.1:8080"),
+        ("emulator", "real-project", "127.0.0.1:9099", "127.0.0.1:8080"),
+        ("emulator", "demo-test", "", "127.0.0.1:8080"),
+        ("emulator", "demo-test", "remote.example:9099", "127.0.0.1:8080"),
+        ("emulator", "demo-test", "http://127.0.0.1:9099", "127.0.0.1:8080"),
+        ("cloud", "", "", ""),
+    ],
+)
 def test_config_fails_closed(monkeypatch, mode, project, auth_host, db_host):
-    for key, value in {"MONEBANK_MODE": mode, "FIREBASE_PROJECT_ID": project,
-                       "FIREBASE_AUTH_EMULATOR_HOST": auth_host, "FIRESTORE_EMULATOR_HOST": db_host}.items():
+    for key, value in {
+        "MONEBANK_MODE": mode,
+        "FIREBASE_PROJECT_ID": project,
+        "FIREBASE_AUTH_EMULATOR_HOST": auth_host,
+        "FIRESTORE_EMULATOR_HOST": db_host,
+    }.items():
         monkeypatch.setenv(key, value)
     with pytest.raises((RuntimeError, ValueError)):
         Settings.from_env()

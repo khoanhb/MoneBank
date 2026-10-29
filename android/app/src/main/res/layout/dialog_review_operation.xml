@@ -1,0 +1,233 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/mbBackground">
+
+    <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/space_24"
+            android:layout_gravity="center_horizontal">
+
+        <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/Text.MoneBank.Label"
+                android:text="@string/step_review" />
+
+        <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.MoneBank.ReadOnlyField"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp">
+
+            <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/Text.MoneBank.Label"
+                        android:text="@string/field_name"
+                        android:layout_marginTop="0dp" />
+
+                <TextView
+                        android:id="@+id/tvReviewName"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/Text.MoneBank.Body"
+                        android:textIsSelectable="true"
+                        android:layout_marginTop="4dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.MoneBank.ReadOnlyField"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp">
+
+            <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/Text.MoneBank.Label"
+                        android:text="@string/field_email"
+                        android:layout_marginTop="0dp" />
+
+                <TextView
+                        android:id="@+id/tvReviewEmail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/Text.MoneBank.Body"
+                        android:textIsSelectable="true"
+                        android:layout_marginTop="4dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.MoneBank.ReadOnlyField"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp">
+
+            <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/Text.MoneBank.Label"
+                        android:text="@string/field_phone"
+                        android:layout_marginTop="0dp" />
+
+                <TextView
+                        android:id="@+id/tvReviewPhone"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/Text.MoneBank.Body"
+                        android:textIsSelectable="true"
+                        android:layout_marginTop="4dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.MoneBank.ReadOnlyField"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp">
+
+            <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/Text.MoneBank.Label"
+                        android:text="@string/field_address"
+                        android:layout_marginTop="0dp" />
+
+                <TextView
+                        android:id="@+id/tvReviewAddress"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/Text.MoneBank.Body"
+                        android:textIsSelectable="true"
+                        android:layout_marginTop="4dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.MoneBank.ReadOnlyField"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp">
+
+            <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/Text.MoneBank.Label"
+                        android:text="@string/field_type"
+                        android:layout_marginTop="0dp" />
+
+                <TextView
+                        android:id="@+id/tvReviewType"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/Text.MoneBank.Body"
+                        android:textIsSelectable="true"
+                        android:layout_marginTop="4dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                style="@style/Text.MoneBank.Badge"
+                android:textAppearance="@style/Text.MoneBank.Badge"
+                android:text="@string/review_zero"
+                android:layout_marginTop="@dimen/space_16"
+                android:maxWidth="288dp" />
+
+        <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/Text.MoneBank.Section"
+                android:text="@string/support_heading"
+                android:layout_marginTop="@dimen/space_24" />
+
+        <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.MoneBank.ReadOnlyField"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp">
+
+            <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/Text.MoneBank.Label"
+                        android:text="@string/support_request"
+                        android:layout_marginTop="0dp" />
+
+                <TextView
+                        android:id="@+id/tvReviewRequest"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/Text.MoneBank.Body"
+                        android:textIsSelectable="true"
+                        android:layout_marginTop="4dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnReviewConfirm"
+                style="@style/Widget.MoneBank.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_12"
+                android:text="@string/action_confirm" />
+
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnReviewCancel"
+                style="@style/Widget.MoneBank.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_12"
+                android:text="@string/action_cancel" />
+
+        <TextView
+                android:id="@+id/tvReviewIdentity"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/Text.MoneBank.Body"
+                android:layout_marginTop="12dp" />
+    </LinearLayout>
+</ScrollView>

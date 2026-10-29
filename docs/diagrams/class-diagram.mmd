@@ -9,7 +9,7 @@ classDiagram
         }
         class FirebaseAuth {
             <<FirebaseSDK>>
-            +signInWithEmailAndPassword()
+            +signInWithCustomToken()
         }
         class MainActivity {
             -SessionViewModel session
@@ -18,7 +18,8 @@ classDiagram
         }
         class SessionViewModel {
             +state() LiveData
-            +signIn(email, password)
+            +signIn(phone, password)
+            +resetPassword(body)
             +resume()
             +signOut()
         }
@@ -26,7 +27,8 @@ classDiagram
             -long generation
             -String expectedUid
             +state() LiveData
-            +signIn(email, password)
+            +signIn(phone, password)
+            +resetPassword(body)
             +resume()
             +signOut()
         }
@@ -37,6 +39,8 @@ classDiagram
             +String uid
             +String role
             +String status
+            +String displayName
+            +String phone
         }
         class ScreenNavigator {
             +allowed(profile, destination) boolean
@@ -45,6 +49,44 @@ classDiagram
             <<Home_Officer_Profile_Services_History>>
             +onViewCreated()
             +onDestroyView()
+        }
+        class BankAccount {
+            +String id
+            +String number
+            +String type
+            +String status
+            +long balanceVnd
+        }
+        class AccountAdapter {
+            +render(list, accounts, open)
+            +typeLabel(type) int
+        }
+        class BankRepository {
+            +call(method, path, body) Task
+        }
+        class AccountViewModel {
+            +load(accountId)
+        }
+        class ProfileViewModel {
+            +load()
+            +save(address)
+        }
+        class OfficerViewModel {
+            +find(query)
+            +submit(body, uid)
+            +checkStatus()
+            +requestId() String
+        }
+        class CustomerServiceModule {
+            <<module_customer_service_py>>
+            +provision()
+            +patch_profile()
+            +search_customers()
+        }
+        class AccountServiceModule {
+            <<module_account_service_py>>
+            +open_account()
+            +get_account()
         }
         class Settings {
             +str project_id
@@ -82,6 +124,15 @@ classDiagram
     MainActivity --> SessionFragments : NavHost
     SessionFragments --> SessionViewModel
     SessionFragments --> ScreenNavigator
+    AccountViewModel --> BankRepository
+    ProfileViewModel --> BankRepository
+    OfficerViewModel --> BankRepository
+    BankRepository --> AuthRepository
+    SessionFragments --> AccountAdapter
+    AccountAdapter --> BankAccount
+    UsersRouter --> CustomerServiceModule
+    CustomerServiceModule --> DatabaseModule
+    AccountServiceModule --> DatabaseModule
     SessionViewModel --> AuthRepository
     AuthRepository --> FirebaseAuth
     AuthRepository --> ApiClient
@@ -93,49 +144,74 @@ classDiagram
     UsersRouter --> SessionResponse : response_model
     SecurityModule --> DatabaseModule : db trong app.state
 
-    namespace DuKien {
+    namespace EngineDangHoanThien {
         class TransactionViewModel {
-            +createOperation()
-            +confirm()
-            +queryStatus()
+            +bind(uid)
+            +draft(body)
+            +confirm(otp)
+            +poll()
         }
         class TransactionRepository {
-            +createOperation()
-            +confirmOperation()
-            +getHistory()
+            +call(method, path, body) Task
+            +draft(key, body) Task
         }
         class MoneyOperation {
-            +String operationId
-            +String payloadHash
-            +String state
-        }
-        class BankAccount {
-            +String accountId
-            +String ownerUid
-            +long balanceVnd
-            +long reservedVnd
-        }
-        class TransactionRecord {
-            +String transactionId
-            +long amountVnd
-            +String status
+            +JSONObject data
+            +terminal() boolean
+            +stateLabel(state) String
+            +problem(code) String
         }
         class TransactionServiceModule {
-            <<planned_service_module>>
-            +create_draft()
-            +confirm_atomic()
-            +get_status()
+            <<module_transaction_service_py>>
+            +draft()
+            +confirm()
+            +get_operation()
+            +transaction_detail()
+            +history()
         }
     }
     TransactionViewModel ..> TransactionRepository
     TransactionRepository ..> ApiClient
-    TransactionRepository ..> MoneyOperation
+    TransactionViewModel --> MoneyOperation
     TransactionRepository ..> BankAccount
-    TransactionRepository ..> TransactionRecord
-    ApiClient ..> TransactionServiceModule : API qua router du kien
+    ApiClient --> TransactionServiceModule : API qua banking router
     TransactionServiceModule ..> SecurityModule
     TransactionServiceModule ..> DatabaseModule
 
-    note for LoginActivity "Hiện có: Firebase → /me → shell theo role; không mặc định role khi thiếu profile. SessionFragments là nhóm năm Fragment thật, chưa có nghiệp vụ tài chính."
+    note for LoginActivity "Hiện có: Firebase → /me → shell theo role; không mặc định role khi thiếu profile. SessionFragments là nhóm năm Fragment thật, Home/Profile/Officer có nghiệp vụ hồ sơ/account; Services/History còn khung. AccountDetail/CustomerEditor là Fragment con có guard."
     note for MainModule "Các node có stereotype module là module Python, không phải class đã được tạo. HealthResponse / OfficerCheckResponse cũng đã có trong schemas.py."
-    note for TransactionServiceModule "Toàn bộ namespace DuKien là thiết kế; không có source nghiệp vụ tương ứng ở baseline."
+    note for TransactionServiceModule "Engine và UI transfer đã có source dở; chưa nghiệm thu tiền đầu cuối. transaction_detail còn leak balanceAfter đối tác cần sửa cùng migration history."
+
+    namespace ThietKeDocSDKVaAI {
+        class TransactionRecord {
+            <<planned>>
+            +String transactionId
+            +long amountVnd
+            +String status
+        }
+        class FirebaseFirestore {
+            <<FirebaseSDK>>
+            +document(path)
+            +collection(path)
+        }
+        class FirestoreRulesTest {
+            <<AndroidInstrumentation>>
+            +ownerReadsWhitelistedProfileFromServer()
+            +ownerReadsAccountsWithOwnerQuery()
+            +cachedProfileDoesNotAuthorizeOfflineOrNextUid()
+        }
+        class ChatRepository {
+            <<planned>>
+            +generateContent() Future
+        }
+        class FirebaseAI {
+            <<FirebaseSDK>>
+            +generativeModel(name)
+        }
+    }
+    FirestoreRulesTest --> FirebaseFirestore : named app / emulator / memory cache
+    AuthRepository ..> FirebaseFirestore : thiết kế refresh + clientProfiles server-read
+    BankRepository ..> FirebaseFirestore : thiết kế profile/account/history reads
+    BankRepository ..> TransactionRecord : thiết kế map history view
+    ChatRepository ..> FirebaseAI : thiết kế Gemini Developer API / App Check
+    note for FirebaseFirestore "SDK đã thêm; AuthRepository và BankRepository vẫn dùng API trong ứng dụng. View server-written chưa migration."

@@ -1,38 +1,248 @@
-"""Local-only officer bootstrap for one existing Auth identity; never resets data."""
+"""Local officer bootstrap and controlled emulator opening ledger; never resets data."""
 
 import argparse
 
 from firebase_admin import auth, delete_app
 from google.api_core.exceptions import AlreadyExists
+from firebase_admin import firestore
+from backend.services.account_service import now
 
 from backend.config import Settings
-from backend.database import connect
+from backend.database import connect, commit_transaction
 
 
-def bootstrap_officer(settings, project, mode, confirm_project, uid, confirm_uid,
-                      expected_email, apply=False):
-    if (project != settings.project_id or mode != settings.mode
-            or confirm_project != project or not uid or uid != confirm_uid):
-        raise ValueError("Explicit mode, project and UID confirmations must match the configured target")
+def migrate_login_profile(
+    settings,
+    project,
+    mode,
+    confirm_project,
+    uid,
+    confirm_uid,
+    expected_email,
+    login_phone,
+    display_name,
+    date_of_birth,
+    identity_number,
+    apply=False,
+):
+    """Explicit, non-destructive single-UID migration; never changes Auth/password/money."""
+    from backend.schemas import normalize_phone, ProvisionCustomer
+    from backend.security import phone_key
+    import re
+
+    if (
+        settings.project_id != project
+        or settings.mode != mode
+        or project != confirm_project
+        or not uid
+        or uid != confirm_uid
+    ):
+        raise ValueError("Explicit target confirmations must match")
+    phone = normalize_phone(login_phone)
+    name = (display_name or "").strip()
+    if not name or len(name) > 100 or not re.fullmatch(r"[0-9]{12}", identity_number or ""):
+        raise ValueError("Registered name and a 12-digit demo identity number are required")
+    ProvisionCustomer.birth_date(date_of_birth or "")
+    firebase_app, db = connect(settings)
+    try:
+        identity = auth.get_user(uid, app=firebase_app)
+        if identity.disabled or not expected_email or identity.email != expected_email:
+            raise ValueError("Enabled Auth identity and expected email must match")
+        profile = db.collection("users").document(uid)
+        mapping = db.collection("loginPhones").document(phone_key(phone))
+        desired = dict(
+            phone=phone,
+            email=expected_email,
+            displayName=name,
+            dateOfBirth=date_of_birth,
+            identityType="NATIONAL_ID",
+            identityNumber=identity_number,
+        )
+
+        @firestore.transactional
+        def commit(tx):
+            row = profile.get(transaction=tx)
+            index = mapping.get(transaction=tx)
+            data = row.to_dict() or {}
+            if data.get("status") != "ACTIVE" or data.get("role") not in {"CUSTOMER", "OFFICER"}:
+                raise ValueError("An existing active CUSTOMER/OFFICER profile is required")
+            if index.exists and index.to_dict().get("uid") != uid:
+                raise ValueError("Phone is reserved by a different identity")
+            for key, value in desired.items():
+                previous = data.get(key)
+                if key == "phone" and previous:
+                    previous = normalize_phone(previous)
+                if previous and previous != value:
+                    raise ValueError(
+                        "Existing identity data differs; use reviewed correction instead of migration"
+                    )
+            if not apply:
+                return "DRY_RUN"
+            if (
+                all(data.get(key) == value for key, value in desired.items())
+                and index.exists
+                and index.to_dict().get("state") == "ACTIVE"
+            ):
+                return "ALREADY_MIGRATED"
+            tx.update(profile, dict(desired, version=data.get("version", 0) + 1))
+            tx.set(mapping, dict(uid=uid, state="ACTIVE", source="EXPLICIT_PROFILE_MIGRATION"))
+            tx.create(
+                db.collection("auditEvents").document(),
+                dict(
+                    actorUid="LOCAL_MIGRATION",
+                    action="MIGRATE_PHONE_LOGIN",
+                    targetId=uid,
+                    changedFields=sorted(desired),
+                    reason="EXPLICIT_TARGET_CONFIRMED",
+                    createdAt=now(),
+                ),
+            )
+            return "MIGRATED"
+
+        return commit_transaction(db, commit)
+    finally:
+        db.close()
+        delete_app(firebase_app)
+
+
+def demo_opening(db, settings, uid, account_id, apply=False):
+    """One fixed, balanced opening entry per checking account, isolated emulator only."""
+    if settings.mode != "emulator" or settings.project_id != "demo-monebank-test":
+        raise ValueError("Demo opening ledger is allowed only in the isolated test emulator")
+    if not account_id or "/" in account_id:
+        raise ValueError("An explicit account ID is required")
+    account = db.collection("accounts").document(account_id)
+    profile = db.collection("users").document(uid)
+    transaction_id = "opening-" + account_id
+    transaction = db.collection("transactions").document(transaction_id)
+    capital = db.collection("accounts").document("demo-opening-capital")
+    amount = 1_000_000
+
+    @firestore.transactional
+    def commit(tx):
+        existing = transaction.get(transaction=tx)
+        target = account.get(transaction=tx)
+        customer = profile.get(transaction=tx)
+        equity = capital.get(transaction=tx)
+        if existing.exists:
+            return "ALREADY_SEEDED"
+        if (
+            not target.exists
+            or not customer.exists
+            or customer.to_dict().get("role") != "CUSTOMER"
+            or target.to_dict().get("ownerUid") != uid
+            or target.to_dict().get("type") != "CHECKING"
+            or target.to_dict().get("balanceVnd") != 0
+            or target.to_dict().get("reservedVnd") != 0
+        ):
+            raise ValueError(
+                "Opening requires the explicitly selected, empty customer checking account"
+            )
+        if not apply:
+            return "DRY_RUN"
+        capital_balance = equity.to_dict()["balanceVnd"] if equity.exists else 0
+        if equity.exists and equity.to_dict().get("type") != "SYSTEM_EQUITY":
+            raise ValueError("Capital account conflicts with existing data")
+        tx.update(account, {"balanceVnd": amount})
+        tx.set(
+            capital,
+            dict(
+                type="SYSTEM_EQUITY",
+                status="ACTIVE",
+                currency="VND",
+                balanceVnd=capital_balance - amount,
+                reservedVnd=0,
+                simulation=True,
+            ),
+        )
+        tx.create(
+            transaction,
+            dict(
+                kind="DEMO_OPENING",
+                participantUids=[uid],
+                amountVnd=amount,
+                currency="VND",
+                status="SUCCEEDED",
+                simulation=True,
+                createdAt=now(),
+                completedAt=now(),
+            ),
+        )
+        tx.create(
+            transaction.collection("entries").document("capital"),
+            dict(
+                accountId=capital.id,
+                side="DEBIT",
+                amountVnd=amount,
+                balanceAfterVnd=capital_balance - amount,
+            ),
+        )
+        tx.create(
+            transaction.collection("entries").document("customer"),
+            dict(accountId=account_id, side="CREDIT", amountVnd=amount, balanceAfterVnd=amount),
+        )
+        tx.create(
+            db.collection("auditEvents").document(transaction_id),
+            dict(
+                actorUid="LOCAL_SEED",
+                action="DEMO_OPENING",
+                targetId=account_id,
+                changedFields=["openingLedger"],
+                reason="CONTROLLED_EMULATOR_FIXTURE",
+                createdAt=now(),
+            ),
+        )
+        return "CREATED"
+
+    return commit_transaction(db, commit)
+
+
+def bootstrap_officer(
+    settings,
+    project,
+    mode,
+    confirm_project,
+    uid,
+    confirm_uid,
+    expected_email,
+    apply=False,
+    demo_account_id=None,
+):
+    if (
+        project != settings.project_id
+        or mode != settings.mode
+        or confirm_project != project
+        or not uid
+        or uid != confirm_uid
+    ):
+        raise ValueError(
+            "Explicit mode, project and UID confirmations must match the configured target"
+        )
     firebase_app, db = connect(settings)
     try:
         user = auth.get_user(uid, app=firebase_app)
         if user.disabled or not expected_email or user.email != expected_email:
             raise ValueError("Auth identity does not match the enabled, explicitly selected user")
+        if demo_account_id:
+            return demo_opening(db, settings, uid, demo_account_id, apply)
         ref = db.collection("users").document(uid)
         snapshot = ref.get(timeout=5)
         desired = {"role": "OFFICER", "status": "ACTIVE"}
         if snapshot.exists:
             existing = snapshot.to_dict() or {}
             if any(existing.get(key) != value for key, value in desired.items()):
-                raise ValueError("Existing profile differs; bootstrap cannot promote, unlock or overwrite it")
+                raise ValueError(
+                    "Existing profile differs; bootstrap cannot promote, unlock or overwrite it"
+                )
             return "ALREADY_PROVISIONED"
         if not apply:
             return "DRY_RUN"
         try:
             ref.create(desired, timeout=5)
         except AlreadyExists:
-            raise ValueError("Profile changed concurrently; inspect the target before retrying") from None
+            raise ValueError(
+                "Profile changed concurrently; inspect the target before retrying"
+            ) from None
         return "CREATED"
     finally:
         db.close()
@@ -47,10 +257,40 @@ def main():
     parser.add_argument("--uid", required=True)
     parser.add_argument("--confirm-uid", required=True)
     parser.add_argument("--expected-email", required=True)
-    parser.add_argument("--apply", action="store_true", help="Create only the selected missing profile")
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Create only the selected missing profile",
+    )
+    parser.add_argument(
+        "--demo-account-id",
+        help="Instead seed one fixed balanced opening in the test emulator",
+    )
+    parser.add_argument(
+        "--login-phone",
+        help="Instead migrate the explicitly selected existing login profile",
+    )
+    parser.add_argument("--display-name")
+    parser.add_argument("--date-of-birth", help="YYYY-MM-DD")
+    parser.add_argument(
+        "--identity-number",
+        help="12-digit demo identity; do not put personal values in shared commands",
+    )
     args = parser.parse_args()
     try:
-        result = bootstrap_officer(Settings.from_env(), **vars(args))
+        options = vars(args).copy()
+        details = {
+            key: options.pop(key)
+            for key in ("login_phone", "display_name", "date_of_birth", "identity_number")
+        }
+        if details["login_phone"]:
+            if options.pop("demo_account_id"):
+                raise ValueError("Choose migration or demo opening, not both")
+            result = migrate_login_profile(Settings.from_env(), **options, **details)
+        else:
+            if any(details.values()):
+                raise ValueError("Profile details require --login-phone")
+            result = bootstrap_officer(Settings.from_env(), **options)
     except (ValueError, auth.UserNotFoundError) as error:
         parser.exit(2, str(error) + "\n")
     print(result)

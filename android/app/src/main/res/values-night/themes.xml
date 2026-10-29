@@ -1,7 +1,116 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+
     <style name="Base.Theme.MoneBank" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your dark theme here. -->
-        <!-- <item name="colorPrimary">@color/my_dark_primary</item> -->
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="colorPrimary">?attr/mbBrand</item>
+        <item name="colorOnPrimary">?attr/mbOnBrand</item>
+        <item name="colorSecondary">?attr/mbBrand</item>
+        <item name="colorOnSecondary">?attr/mbOnBrand</item>
+        <item name="colorSurfaceContainer">?attr/mbSurface</item>
+        <item name="colorSurfaceContainerLow">?attr/mbSurface</item>
+        <item name="colorSurfaceContainerLowest">?attr/mbSurface</item>
+        <item name="colorSurfaceContainerHigh">?attr/mbSurface</item>
+        <item name="colorSurfaceContainerHighest">?attr/mbSurface</item>
+        <item name="colorSurface">?attr/mbSurface</item>
+        <item name="colorOnSurface">?attr/mbTextPrimary</item>
+        <item name="colorSurfaceVariant">?attr/mbSurfaceSoft</item>
+        <item name="colorOnSurfaceVariant">?attr/mbTextSecondary</item>
+        <item name="colorSecondaryContainer">?attr/mbSurfaceSoft</item>
+        <item name="colorOnSecondaryContainer">?attr/mbBrand</item>
+        <item name="colorOutline">?attr/mbOutline</item>
+        <item name="colorError">?attr/mbError</item>
+        <item name="android:colorBackground">?attr/mbBackground</item>
+        <item name="android:windowBackground">?attr/mbBackground</item>
+        <item name="android:textColorPrimary">?attr/mbTextPrimary</item>
+        <item name="android:textColorSecondary">?attr/mbTextSecondary</item>
+        <item name="textAppearanceBodyLarge">@style/Text.MoneBank.Body</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.MoneBank.DialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.MoneBank.DialogButton</item>
+        <item name="materialButtonStyle">@style/Widget.MoneBank.Button</item>
+        <item name="materialCardViewStyle">@style/Widget.MoneBank.Card</item>
+        <item name="textInputStyle">@style/Widget.MoneBank.Input</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="fontFamily">sans-serif</item>
+        <item name="textAppearanceBodyMedium">@style/Text.MoneBank.Label</item>
+        <item name="textAppearanceTitleLarge">@style/Text.MoneBank.Title</item>
+        <item name="textAppearanceTitleMedium">@style/Text.MoneBank.Section</item>
+        <item name="mbBrand">@color/brand</item>
+        <item name="mbOnBrand">@color/on_brand</item>
+        <item name="mbBackground">@color/background</item>
+        <item name="mbSurface">@color/surface</item>
+        <item name="mbSurfaceSoft">@color/surface_soft</item>
+        <item name="mbTextPrimary">@color/text_primary</item>
+        <item name="mbTextSecondary">@color/text_secondary</item>
+        <item name="mbOutline">@color/outline</item>
+        <item name="mbDivider">@color/divider</item>
+        <item name="mbSuccess">@color/success</item>
+        <item name="mbSuccessSurface">@color/success_surface</item>
+        <item name="mbError">@color/error</item>
+        <item name="mbErrorSurface">@color/error_surface</item>
+        <item name="mbPending">@color/pending</item>
+        <item name="mbPendingSurface">@color/pending_surface</item>
+        <item name="mbButtonFill">@color/button_fill</item>
+        <item name="mbOnButton">@color/on_button</item>
+        <item name="mbButtonStroke">@color/button_stroke</item>
+        <item name="mbWordmark">@color/text_primary</item>
+    </style>
+
+    <style name="Theme.MoneBank" parent="Base.Theme.MoneBank" />
+
+    <style name="Theme.MoneBank.Customer" parent="Theme.Material3.Light.NoActionBar">
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="colorPrimary">?attr/mbBrand</item>
+        <item name="colorOnPrimary">?attr/mbOnBrand</item>
+        <item name="colorSecondary">?attr/mbBrand</item>
+        <item name="colorOnSecondary">?attr/mbOnBrand</item>
+        <item name="colorSurfaceContainer">?attr/mbSurface</item>
+        <item name="colorSurfaceContainerLow">?attr/mbSurface</item>
+        <item name="colorSurfaceContainerLowest">?attr/mbSurface</item>
+        <item name="colorSurfaceContainerHigh">?attr/mbSurface</item>
+        <item name="colorSurfaceContainerHighest">?attr/mbSurface</item>
+        <item name="colorSurface">?attr/mbSurface</item>
+        <item name="colorOnSurface">?attr/mbTextPrimary</item>
+        <item name="colorSurfaceVariant">?attr/mbSurfaceSoft</item>
+        <item name="colorOnSurfaceVariant">?attr/mbTextSecondary</item>
+        <item name="colorSecondaryContainer">?attr/mbSurfaceSoft</item>
+        <item name="colorOnSecondaryContainer">?attr/mbBrand</item>
+        <item name="colorOutline">?attr/mbOutline</item>
+        <item name="colorError">?attr/mbError</item>
+        <item name="android:colorBackground">?attr/mbBackground</item>
+        <item name="android:windowBackground">?attr/mbBackground</item>
+        <item name="android:textColorPrimary">?attr/mbTextPrimary</item>
+        <item name="android:textColorSecondary">?attr/mbTextSecondary</item>
+        <item name="textAppearanceBodyLarge">@style/Text.MoneBank.Body</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.MoneBank.DialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.MoneBank.DialogButton</item>
+        <item name="materialButtonStyle">@style/Widget.MoneBank.Button</item>
+        <item name="materialCardViewStyle">@style/Widget.MoneBank.Card</item>
+        <item name="textInputStyle">@style/Widget.MoneBank.Input</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="fontFamily">sans-serif</item>
+        <item name="textAppearanceBodyMedium">@style/Text.MoneBank.Label</item>
+        <item name="textAppearanceTitleLarge">@style/Text.MoneBank.Title</item>
+        <item name="textAppearanceTitleMedium">@style/Text.MoneBank.Section</item>
+        <item name="mbBrand">@color/customer_brand</item>
+        <item name="mbOnBrand">@color/customer_on_brand</item>
+        <item name="mbBackground">@color/customer_background</item>
+        <item name="mbSurface">@color/customer_surface</item>
+        <item name="mbSurfaceSoft">@color/customer_surface_soft</item>
+        <item name="mbTextPrimary">@color/customer_text_primary</item>
+        <item name="mbTextSecondary">@color/customer_text_secondary</item>
+        <item name="mbOutline">@color/customer_outline</item>
+        <item name="mbDivider">@color/customer_divider</item>
+        <item name="mbSuccess">@color/customer_success</item>
+        <item name="mbSuccessSurface">@color/customer_success_surface</item>
+        <item name="mbError">@color/customer_error</item>
+        <item name="mbErrorSurface">@color/customer_error_surface</item>
+        <item name="mbPending">@color/customer_pending</item>
+        <item name="mbPendingSurface">@color/customer_pending_surface</item>
+        <item name="mbButtonFill">@color/customer_button_fill</item>
+        <item name="mbOnButton">@color/customer_on_button</item>
+        <item name="mbButtonStroke">@color/customer_button_stroke</item>
+        <item name="mbWordmark">@color/customer_wordmark</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>
