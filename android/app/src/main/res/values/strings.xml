@@ -44,7 +44,7 @@
     <string name="bank_failed">Chưa hoàn tất. Kiểm tra dữ liệu hoặc tải lại nếu hồ sơ đã thay đổi. Khi mở tài khoản, tiếp tục cùng yêu cầu để xác định kết quả.</string>
     <string name="bank_empty">Chưa có tài khoản ngân hàng.</string>
     <string name="customers_empty">Không tìm thấy khách hàng phù hợp.</string>
-    <string name="profile_saved">Đã tải hồ sơ hiện tại. Chỉ sửa tên và thông tin liên hệ; định danh/KYC được xử lý theo quy trình riêng.</string>
+    <string name="profile_saved">Đã tải hồ sơ hiện tại. Chỉ sửa tên và thông tin liên hệ. Định danh/KYC được xử lý theo quy trình riêng.</string>
     <string name="type_checking">Thanh toán</string>
     <string name="type_saving">Tiết kiệm</string>
     <string name="type_mortgage">Vay thế chấp</string>
@@ -53,7 +53,7 @@
         <item>@string/type_saving</item>
         <item>@string/type_mortgage</item>
     </string-array>
-    <string name="customer_editor_intro">Hồ sơ liên hệ và mở tài khoản. Không cấp tiền ban đầu. Mật khẩu tạm chỉ dùng qua kênh demo bảo mật, không lưu hồ sơ.</string>
+    <string name="customer_editor_intro">Hồ sơ liên hệ và mở tài khoản. Không cấp tiền ban đầu. Mật khẩu tạm chỉ dùng qua kênh bàn giao bảo mật, không lưu hồ sơ.</string>
     <string name="contact_saved">Đã lưu hồ sơ và audit.</string>
     <string name="validation_contact">Kiểm tra tên, điện thoại 9–15 chữ số và địa chỉ.</string>
     <string name="validation_email_password">Kiểm tra email và mật khẩu tạm 12–128 ký tự.</string>
@@ -124,7 +124,7 @@
     <string name="transfer_invalid">Kiểm tra nguồn, số tài khoản, tiền nguyên dương và nội dung tối đa 140 ký tự.</string>
     <string name="transfer_no_account">Chưa có tài khoản checking hợp lệ để chuyển.</string>
     <string name="transfer_recipient_confirmed">Người nhận: %1$s</string>
-    <string name="transfer_otp_help">Mở ứng dụng xác thực riêng để lấy mã TOTP. Mỗi mã chỉ dùng một lần; có thể cần chờ 30 giây cho mã mới.</string>
+    <string name="transfer_otp_help">Mở ứng dụng xác thực riêng để lấy mã TOTP. Mỗi mã chỉ dùng một lần. Có thể cần chờ 30 giây cho mã mới.</string>
     <string name="transfer_otp">Mã TOTP 6 chữ số</string>
     <string name="transfer_confirm">Xác nhận chuyển tiền</string>
     <string name="transfer_deadline">Hạn xác thực: %1$s</string>

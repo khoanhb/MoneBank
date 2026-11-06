@@ -74,4 +74,7 @@ dependencies {
     implementation(libs.guava)
 
     debugImplementation(libs.firebase.appcheck.debug)
+    // Opt-in native map feasibility spike. Release integration belongs to the map feature.
+    debugImplementation(libs.maplibre)
+    androidTestImplementation(libs.maplibre.http)
 }

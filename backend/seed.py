@@ -1,6 +1,7 @@
 """Local officer bootstrap and controlled emulator opening ledger; never resets data."""
 
 import argparse
+import json
 
 from firebase_admin import auth, delete_app
 from google.api_core.exceptions import AlreadyExists
@@ -9,6 +10,69 @@ from backend.services.account_service import now
 
 from backend.config import Settings
 from backend.database import connect, commit_transaction
+from backend.services.customer_service import client_profile
+
+
+def migrate_client_profile(
+    settings,
+    project,
+    mode,
+    confirm_project,
+    uid,
+    confirm_uid,
+    expected_email,
+    apply=False,
+):
+    """Project one selected existing identity. No Auth, source-profile or money writes."""
+    if (
+        project != settings.project_id
+        or mode != settings.mode
+        or project != confirm_project
+        or not uid
+        or "/" in uid
+        or uid != confirm_uid
+    ):
+        raise ValueError("Explicit mode, project and UID confirmations must match")
+    firebase_app, db = connect(settings)
+    try:
+        identity = auth.get_user(uid, app=firebase_app)
+        if not expected_email or identity.email != expected_email:
+            raise ValueError("Selected Auth identity does not match expected email")
+        source = db.collection("users").document(uid)
+        view = db.collection("clientProfiles").document(uid)
+
+        @firestore.transactional
+        def commit(tx):
+            original = source.get(transaction=tx)
+            previous = view.get(transaction=tx)
+            if not original.exists:
+                raise ValueError("Existing authoritative profile required")
+            desired = client_profile(uid, original.to_dict())
+            old = previous.to_dict() or {}
+            changed = sorted(
+                key for key in set(old) | set(desired) if old.get(key) != desired.get(key)
+            )
+            if apply and changed:
+                tx.set(view, desired)
+            return dict(
+                project=project,
+                mode=mode,
+                selectedCount=1,
+                changedCount=int(bool(changed)),
+                changedFields=changed,
+                role=desired["role"],
+                status=desired["status"],
+                authDisabled=identity.disabled,
+                sourceChanged=False,
+                result=(
+                    "APPLIED" if apply and changed else "UNCHANGED" if not changed else "DRY_RUN"
+                ),
+            )
+
+        return commit_transaction(db, commit)
+    finally:
+        db.close()
+        delete_app(firebase_app)
 
 
 def migrate_login_profile(
@@ -84,7 +148,12 @@ def migrate_login_profile(
                 and index.to_dict().get("state") == "ACTIVE"
             ):
                 return "ALREADY_MIGRATED"
-            tx.update(profile, dict(desired, version=data.get("version", 0) + 1))
+            updates = dict(desired, version=data.get("version", 0) + 1)
+            tx.update(profile, updates)
+            tx.set(
+                db.collection("clientProfiles").document(uid),
+                client_profile(uid, dict(data, **updates)),
+            )
             tx.set(mapping, dict(uid=uid, state="ACTIVE", source="EXPLICIT_PROFILE_MIGRATION"))
             tx.create(
                 db.collection("auditEvents").document(),
@@ -238,7 +307,10 @@ def bootstrap_officer(
         if not apply:
             return "DRY_RUN"
         try:
-            ref.create(desired, timeout=5)
+            batch = db.batch()
+            batch.create(ref, desired)
+            batch.set(db.collection("clientProfiles").document(uid), client_profile(uid, desired))
+            batch.commit(timeout=5)
         except AlreadyExists:
             raise ValueError(
                 "Profile changed concurrently; inspect the target before retrying"
@@ -257,6 +329,11 @@ def main():
     parser.add_argument("--uid", required=True)
     parser.add_argument("--confirm-uid", required=True)
     parser.add_argument("--expected-email", required=True)
+    parser.add_argument(
+        "--client-profile-view",
+        action="store_true",
+        help="Project only the selected existing profile; defaults to a read-only dry-run",
+    )
     parser.add_argument(
         "--apply",
         action="store_true",
@@ -283,7 +360,16 @@ def main():
             key: options.pop(key)
             for key in ("login_phone", "display_name", "date_of_birth", "identity_number")
         }
-        if details["login_phone"]:
+        view_only = options.pop("client_profile_view")
+        if view_only:
+            if options.pop("demo_account_id") or any(details.values()):
+                raise ValueError("View migration cannot be combined with other operations")
+            if options["apply"] and options["mode"] == "cloud":
+                expected = options["project"] + "/" + options["uid"]
+                if input("Confirm selected project/UID locally: ").strip() != expected:
+                    raise ValueError("Cloud target confirmation did not match")
+            result = migrate_client_profile(Settings.from_env(), **options)
+        elif details["login_phone"]:
             if options.pop("demo_account_id"):
                 raise ValueError("Choose migration or demo opening, not both")
             result = migrate_login_profile(Settings.from_env(), **options, **details)
@@ -293,7 +379,7 @@ def main():
             result = bootstrap_officer(Settings.from_env(), **options)
     except (ValueError, auth.UserNotFoundError) as error:
         parser.exit(2, str(error) + "\n")
-    print(result)
+    print(json.dumps(result, ensure_ascii=False) if isinstance(result, dict) else result)
 
 
 if __name__ == "__main__":

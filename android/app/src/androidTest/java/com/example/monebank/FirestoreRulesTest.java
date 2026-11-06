@@ -274,6 +274,218 @@ public class FirestoreRulesTest {
         }
     }
 
+    /** Opt-in renderer spike: no Firebase fixture, location permission or route key. */
+    @RunWith(AndroidJUnit4.class)
+    public static class MapLibreTest {
+        @Test
+        public void vietnamRasterRendersAndReusesCache() throws Exception {
+            assumeTrue("Explicit live tile opt-in required",
+                    "true".equals(arguments().getString("mapLibreLive")));
+            android.content.Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(
+                    () -> org.maplibre.android.MapLibre.getInstance(context));
+            java.util.concurrent.atomic.AtomicInteger network = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicInteger cachedHeaders = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicInteger invalidRequests = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.ConcurrentHashMap<String, Integer> tileDownloads = new java.util.concurrent.ConcurrentHashMap<>();
+            java.util.concurrent.atomic.AtomicInteger notModified = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicInteger imageBodies = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicReference<String> cachePolicy = new java.util.concurrent.atomic.AtomicReference<>();
+            okhttp3.OkHttpClient http = new okhttp3.OkHttpClient.Builder()
+                    .callTimeout(25, TimeUnit.SECONDS)
+                    .addInterceptor(chain -> {
+                        okhttp3.Request request = chain.request();
+                        if (!request.url().host().equals("tile.openstreetmap.org")) {
+                            throw new java.io.IOException("Unexpected map resource host");
+                        }
+                        // Keep the SDK's conditional validators and native resource cache.
+                        return chain.proceed(request.newBuilder().header("User-Agent",
+                                "MoneBank/1.0 (com.example.monebank; coursework-map-spike)").build());
+                    })
+                    .addNetworkInterceptor(chain -> {
+                        okhttp3.Request request = chain.request();
+                        network.incrementAndGet();
+                        tileDownloads.merge(request.url().toString(), 1, Integer::sum);
+                        String cache = request.header("Cache-Control");
+                        if (!request.isHttps() || !request.header("User-Agent").startsWith("MoneBank/")
+                                || (cache != null && cache.contains("no-cache"))) {
+                            invalidRequests.incrementAndGet();
+                        }
+                        okhttp3.Response response = chain.proceed(request);
+                        if (response.code() == 304) {
+                            notModified.incrementAndGet();
+                            if (request.header("If-None-Match") == null
+                                    && request.header("If-Modified-Since") == null) {
+                                invalidRequests.incrementAndGet();
+                            }
+                        } else if (response.isSuccessful()) {
+                            imageBodies.incrementAndGet();
+                        }
+                        cachePolicy.set("Cache-Control=" + response.header("Cache-Control")
+                                + ", Age=" + response.header("Age") + ", Expires=" + response.header("Expires"));
+                        if (response.isSuccessful() && response.cacheControl().maxAgeSeconds() > 0) {
+                            cachedHeaders.incrementAndGet();
+                        }
+                        return response;
+                    }).build();
+            org.maplibre.android.module.http.HttpRequestUtil.setOkHttpClient(http);
+            org.maplibre.android.maps.MapView[] view = new org.maplibre.android.maps.MapView[1];
+            java.util.concurrent.atomic.AtomicInteger firstNetwork = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicInteger secondNetwork = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicInteger pss = new java.util.concurrent.atomic.AtomicInteger();
+            String route = arguments().getString("mapRouteGeoJson");
+            org.json.JSONArray branches = new org.json.JSONArray(
+                    arguments().getString("mapBranches", "[]"));
+            org.json.JSONArray points = new org.json.JSONArray();
+            points.put(new org.json.JSONObject().put("type", "Feature")
+                    .put("properties", new org.json.JSONObject())
+                    .put("geometry", new org.json.JSONObject().put("type", "Point")
+                            .put("coordinates", new org.json.JSONArray().put(106.695).put(10.776))));
+            for (int index = 0; index < branches.length(); index++) {
+                org.json.JSONObject branch = branches.getJSONObject(index);
+                points.put(new org.json.JSONObject().put("type", "Feature")
+                        .put("properties", new org.json.JSONObject().put("name", branch.getString("name")))
+                        .put("geometry", new org.json.JSONObject().put("type", "Point")
+                                .put("coordinates", branch.getJSONArray("coordinates"))));
+            }
+            String pointJson = new org.json.JSONObject().put("type", "FeatureCollection")
+                    .put("features", points).toString();
+            String style = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"raster\","
+                    + "\"tiles\":[\"https://tile.openstreetmap.org/{z}/{x}/{y}.png\"],\"tileSize\":256,"
+                    + "\"attribution\":\"© OpenStreetMap contributors\"}},"
+                    + "\"layers\":[{\"id\":\"osm\",\"type\":\"raster\",\"source\":\"osm\"}]}";
+            try (androidx.test.core.app.ActivityScenario<LoginActivity> scenario =
+                         androidx.test.core.app.ActivityScenario.launch(LoginActivity.class)) {
+                for (int pass = 0; pass < 2; pass++) {
+                    java.util.concurrent.CountDownLatch loaded = new java.util.concurrent.CountDownLatch(1);
+                    java.util.concurrent.CountDownLatch image = new java.util.concurrent.CountDownLatch(1);
+                    java.util.concurrent.atomic.AtomicBoolean styled = new java.util.concurrent.atomic.AtomicBoolean();
+                    java.util.concurrent.atomic.AtomicReference<Throwable> error = new java.util.concurrent.atomic.AtomicReference<>();
+                    int before = network.get();
+                    int currentPass = pass;
+                    scenario.onActivity(activity -> {
+                        org.maplibre.android.MapLibre.getInstance(activity);
+                        org.maplibre.android.maps.MapView mapView = new org.maplibre.android.maps.MapView(activity);
+                        view[0] = mapView;
+                        android.widget.FrameLayout root = new android.widget.FrameLayout(activity);
+                        root.addView(mapView, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                        android.widget.TextView credit = new android.widget.TextView(activity);
+                        credit.setText("© OpenStreetMap contributors | Routing: openrouteservice.org by HeiGIT");
+                        credit.setTextColor(android.graphics.Color.BLACK);
+                        credit.setBackgroundColor(android.graphics.Color.WHITE);
+                        android.widget.FrameLayout.LayoutParams creditLayout =
+                                new android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM);
+                        creditLayout.bottomMargin = 36;
+                        root.addView(credit, creditLayout);
+                        activity.setContentView(root);
+                        mapView.onCreate(null);
+                        mapView.addOnDidFailLoadingMapListener(message -> {
+                            error.set(new AssertionError(message));
+                            loaded.countDown();
+                        });
+                        mapView.addOnDidFinishRenderingMapListener(fully -> {
+                            if (fully && styled.get()) loaded.countDown();
+                        });
+                        mapView.getMapAsync(map -> {
+                            map.setPrefetchZoomDelta(0);
+                            map.moveCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(
+                                    new org.maplibre.android.geometry.LatLng(10.776, 106.695), 15));
+                            map.setStyle(new org.maplibre.android.maps.Style.Builder().fromJson(style), ready -> {
+                                if (route != null && !route.isEmpty()) {
+                                    ready.addSource(new org.maplibre.android.style.sources.GeoJsonSource("route", route));
+                                    ready.addLayer(new org.maplibre.android.style.layers.LineLayer("walking", "route")
+                                            .withProperties(org.maplibre.android.style.layers.PropertyFactory.lineColor("#2468D6"),
+                                                    org.maplibre.android.style.layers.PropertyFactory.lineWidth(5f)));
+                                }
+                                ready.addSource(new org.maplibre.android.style.sources.GeoJsonSource("points", pointJson));
+                                ready.addLayer(new org.maplibre.android.style.layers.CircleLayer("markers", "points")
+                                        .withProperties(org.maplibre.android.style.layers.PropertyFactory.circleColor("#CF233A"),
+                                                org.maplibre.android.style.layers.PropertyFactory.circleRadius(7f),
+                                                org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor("#FFFFFF"),
+                                                org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth(2f)));
+                                styled.set(true);
+                                mapView.postDelayed(() -> map.snapshot(bitmap -> {
+                                    try (java.io.FileOutputStream output = new java.io.FileOutputStream(
+                                            new java.io.File(context.getCacheDir(), "maplibre-spike-" + currentPass + ".png"))) {
+                                        assertNotNull(bitmap);
+                                        assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output));
+                                    } catch (Throwable failure) {
+                                        error.set(failure);
+                                    } finally {
+                                        image.countDown();
+                                    }
+                                }), 6000);
+                            });
+                        });
+                        mapView.onStart();
+                        mapView.onResume();
+                    });
+                    assertTrue("Native render timeout", loaded.await(40, TimeUnit.SECONDS));
+                    assertTrue("Snapshot timeout", image.await(15, TimeUnit.SECONDS));
+                    if (error.get() != null) throw new AssertionError("Map spike failed", error.get());
+                    android.os.Debug.MemoryInfo memory = new android.os.Debug.MemoryInfo();
+                    android.os.Debug.getMemoryInfo(memory);
+                    pss.set(Math.max(pss.get(), memory.getTotalPss()));
+                    if (pass == 0) {
+                        android.graphics.Bitmap screen = InstrumentationRegistry.getInstrumentation()
+                                .getUiAutomation().takeScreenshot();
+                        assertNotNull("Visible attribution evidence", screen);
+                        try (java.io.FileOutputStream output = new java.io.FileOutputStream(
+                                new java.io.File(context.getCacheDir(), "maplibre-spike-screen.png"))) {
+                            assertTrue(screen.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output));
+                        } finally {
+                            screen.recycle();
+                        }
+                    }
+                    int used = network.get() - before;
+                    if (pass == 0) firstNetwork.set(used); else secondNetwork.set(used);
+                    scenario.onActivity(activity -> {
+                        view[0].onPause();
+                        view[0].onStop();
+                        view[0].onDestroy();
+                        view[0] = null;
+                    });
+                }
+                Bundle result = new Bundle();
+                result.putInt("firstTileRequests", firstNetwork.get());
+                result.putInt("reopenTileRequests", secondNetwork.get());
+                result.putInt("cacheableTileResponses", cachedHeaders.get());
+                result.putInt("notModifiedResponses", notModified.get());
+                result.putInt("imageBodyDownloads", imageBodies.get());
+                result.putString("sampleServerCachePolicy", cachePolicy.get());
+                result.putInt("maxOfTwoPssSamplesKiB", pss.get());
+                result.putInt("uniqueDownloadedTileUrls", tileDownloads.size());
+                result.putString("tileDownloadCounts", new org.json.JSONObject(tileDownloads).toString());
+                result.putString("sdk", "13.7.1-opengl");
+                result.putBoolean("routeFixtureDrawn", route != null && !route.isEmpty());
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, result);
+                boolean warm = "true".equals(arguments().getString("mapWarmCache"));
+                if (warm) {
+                    // Expired tiles may revalidate. A rendered tile after 304 has reused its
+                    // native cached body, including when this is a new instrumentation process.
+                    assertTrue("Cached tile bodies must be reused after revalidation", notModified.get() > 0);
+                } else {
+                    assertTrue("Live tiles required on first run", firstNetwork.get() > 0);
+                    assertTrue("Server must provide cache lifetime", cachedHeaders.get() > 0);
+                }
+                assertEquals("Tile request policy", 0, invalidRequests.get());
+                assertTrue("Reopen must reuse at least some cached image bodies", notModified.get() > 0
+                        || secondNetwork.get() == 0);
+            } finally {
+                if (view[0] != null) {
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+                        view[0].onPause();
+                        view[0].onStop();
+                        view[0].onDestroy();
+                    });
+                }
+                org.maplibre.android.module.http.HttpRequestUtil.setOkHttpClient(null);
+                http.dispatcher().executorService().shutdown();
+                http.connectionPool().evictAll();
+            }
+        }
+    }
+
     @RunWith(AndroidJUnit4.class)
     public static class AiLogicTest {
         @Test

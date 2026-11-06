@@ -150,6 +150,12 @@ public class LoginActivity extends AppCompatActivity {
         super.onPause();
     }
 
+    @Override
+    protected void onStop() {
+        if (!isFinishing() && !isChangingConfigurations()) session.background();
+        super.onStop();
+    }
+
     private void render(AuthRepository.State state) {
         if (isFinishing()) return;
         if (state.phase == AuthRepository.Phase.RETRY ||

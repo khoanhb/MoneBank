@@ -16,6 +16,8 @@ import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.FirebaseFirestoreException;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -363,10 +365,37 @@ public class BankingFlowTest {
                 )
         );
         singleton.set(null, repository);
+        if (enabled("m1CloudSdkOnly")) {
+            for (String alias : new String[]{"officer", "customerB", "customerA"}) {
+                JSONObject selected = fixture.getJSONObject(alias);
+                main(() -> repository.signIn(selected.optString("phone"), selected.optString("password")));
+                waitPhase(AuthRepository.Phase.READY);
+                assertCloudResumeUid(selected.getString("uid"));
+                assertEquals("officer".equals(alias) ? "OFFICER" : "CUSTOMER", snapshot().profile.role);
+                main(() -> repository.signOut());
+                waitPhase(AuthRepository.Phase.SIGNED_OUT);
+            }
+            FirebaseUser afterSdk = FirebaseAuth.getInstance().getCurrentUser();
+            assertEquals(beforeUid, afterSdk == null ? null : afterSdk.getUid());
+            return;
+        }
         androidx.test.espresso.Espresso.setFailureHandler(
                 (error, matcher) -> {
+                    Throwable cause = error;
+                    StringBuilder types = new StringBuilder();
+                    while (cause != null) {
+                        types.append(cause.getClass().getSimpleName()).append(" ");
+                        if (cause instanceof NullPointerException) {
+                            for (StackTraceElement frame : cause.getStackTrace()) {
+                                if (frame.getClassName().startsWith("com.example.monebank") ||
+                                        frame.getClassName().startsWith("androidx.navigation"))
+                                    types.append(frame.toString()).append(" ");
+                            }
+                        }
+                        cause = cause.getCause();
+                    }
                     throw new AssertionError(
-                            "Selected cloud UI check failed: " + error.getClass().getSimpleName()
+                            "Selected cloud UI check failed: " + types + "phase=" + snapshot().phase
                     );
                 }
         );
@@ -374,6 +403,7 @@ public class BankingFlowTest {
             JSONObject officer = fixture.getJSONObject("officer");
             cloudLogin(officer.getString("phone"), officer.getString("password"));
             assertEquals("OFFICER", snapshot().profile.role);
+            assertCloudResumeUid(officer.getString("uid"));
             uiLogout();
             waitPhase(AuthRepository.Phase.SIGNED_OUT);
             waitText(R.id.tvWelcome, "TRẦN MINH BÌNH");
@@ -381,6 +411,7 @@ public class BankingFlowTest {
             JSONObject customer = fixture.getJSONObject("customerB");
             cloudLogin(customer.getString("phone"), customer.getString("password"));
             assertEquals("CUSTOMER", snapshot().profile.role);
+            assertCloudResumeUid(customer.getString("uid"));
             onView(withId(R.id.profileFragment)).perform(click());
             waitText(R.id.tvResult, text(R.string.profile_saved));
             onView(withId(R.id.editName)).check(matches(withText("LÊ THỊ MAI")));
@@ -389,6 +420,12 @@ public class BankingFlowTest {
             waitPhase(AuthRepository.Phase.SIGNED_OUT);
             waitText(R.id.tvWelcome, "LÊ THỊ MAI");
             onView(withId(R.id.editEmailLayout)).check(matches(withEffectiveVisibility(Visibility.GONE)));
+            JSONObject customerA = fixture.getJSONObject("customerA");
+            cloudLogin(customerA.getString("phone"), customerA.getString("password"));
+            assertCloudResumeUid(customerA.getString("uid"));
+            assertEquals("CUSTOMER", snapshot().profile.role);
+            uiLogout();
+            waitPhase(AuthRepository.Phase.SIGNED_OUT);
         } finally {
             androidx.test.espresso.Espresso.setFailureHandler(
                     new androidx.test.espresso.base.DefaultFailureHandler(
@@ -398,6 +435,30 @@ public class BankingFlowTest {
         }
         FirebaseUser after = FirebaseAuth.getInstance().getCurrentUser();
         assertEquals(beforeUid, after == null ? null : after.getUid());
+    }
+
+    private void assertCloudResumeUid(String uid) throws Exception {
+        assertEquals(uid, snapshot().profile.uid);
+        main(() -> repository.background());
+        assertNull(snapshot().profile);
+        main(() -> repository.resume());
+        waitPhase(AuthRepository.Phase.READY);
+        assertEquals(uid, snapshot().profile.uid);
+        com.google.firebase.firestore.DocumentSnapshot view = Tasks.await(
+                FirebaseFirestore.getInstance(sessionApp).document("clientProfiles/" + uid)
+                        .get(com.google.firebase.firestore.Source.SERVER), 20, TimeUnit.SECONDS);
+        assertEquals(12, view.getData().size());
+        assertFalse(view.getMetadata().isFromCache());
+        assertFalse(view.contains("identityNumber"));
+        try {
+            Tasks.await(FirebaseFirestore.getInstance(sessionApp).document("users/" + uid)
+                    .get(com.google.firebase.firestore.Source.SERVER), 20, TimeUnit.SECONDS);
+            org.junit.Assert.fail("Raw identity must stay private");
+        } catch (java.util.concurrent.ExecutionException error) {
+            assertTrue(error.getCause() instanceof FirebaseFirestoreException);
+            assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED,
+                    ((FirebaseFirestoreException) error.getCause()).getCode());
+        }
     }
 
     private String cloudBackend() {
@@ -892,6 +953,8 @@ public class BankingFlowTest {
 
     private void sessionSetup(ApiClient api) throws Exception {
         assumeTrue("Explicit isolated session tests", enabled("m1Emulator"));
+        Tasks.await(new ApiClient(emulatorBackend()).request(null, "GET", "/health", null),
+                15, TimeUnit.SECONDS);
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         boolean persistence = enabled("m1Persistence");
         if (!persistence) context.getSharedPreferences(
@@ -913,12 +976,18 @@ public class BankingFlowTest {
                 persistence ? "session-persistence" : "session-" + UUID.randomUUID()
         );
         FirebaseAuth auth = FirebaseAuth.getInstance(sessionApp);
-        auth.useEmulator("10.0.2.2", 9099);
+        auth.useEmulator(arguments().getString("m1EmulatorHost", "10.0.2.2"), 9099);
+        FirebaseFirestore.getInstance(sessionApp).useEmulator(arguments().getString("m1EmulatorHost", "10.0.2.2"), 8080);
         // Injection is confined to the instrumentation APK, with no runtime auth bypass.
         Field singleton = AuthRepository.class.getDeclaredField("instance");
         singleton.setAccessible(true);
         previousRepository = (AuthRepository) singleton.get(null);
-        main(() -> repository = new AuthRepository(auth, api));
+        main(() -> repository = new AuthRepository(auth, api) {
+            @Override
+            public Task<UserProfile> loadSessionProfile(FirebaseUser user) {
+                return api instanceof GateApi ? ((GateApi) api).load(user) : super.loadSessionProfile(user);
+            }
+        });
         singleton.set(null, repository);
     }
 
@@ -1014,7 +1083,7 @@ public class BankingFlowTest {
             onView(withId(R.id.tvUid)).check(matches(withSubstring("test-officer")));
             assertWindowPalette(false);
         }
-        // Firebase identity can persist, but every reopen must call /me again.
+        // Firebase identity can persist, but every reopen must refresh and read the session view again.
         try (ActivityScenario<LoginActivity> reopen = ActivityScenario.launch(LoginActivity.class)) {
             waitPhase(AuthRepository.Phase.READY);
             onView(withId(R.id.navigation)).check(matches(isDisplayed()));
@@ -1168,25 +1237,17 @@ public class BankingFlowTest {
     }
 
     @Test
-    public void sessionActualHttpOutageRetryAndDeniedUi() throws Exception {
-        AtomicReference<Boolean> unavailable = new AtomicReference<>(true);
-        ApiClient real = new ApiClient(emulatorBackend());
-        ApiClient unreachable = new ApiClient("http://10.0.2.2:1");
-        sessionSetup(
-                new ApiClient(emulatorBackend()) {
-                    @Override
-                    public Task<UserProfile> me(String token) {
-                        return unavailable.get() ? unreachable.me(token) : real.me(token);
-                    }
-                }
-        );
+    public void sessionSdkOutageRetryAndDeniedUi() throws Exception {
+        sessionSetup(new ApiClient(emulatorBackend()));
+        FirebaseFirestore db = FirebaseFirestore.getInstance(sessionApp);
+        Tasks.await(db.disableNetwork(), 10, TimeUnit.SECONDS);
         try (ActivityScenario<LoginActivity> screen = ActivityScenario.launch(LoginActivity.class)) {
             uiLogin("customer", "emulator-only-fixture-123!");
             waitPhase(AuthRepository.Phase.SIGNED_OUT);
             onView(withText(R.string.connection_failed)).check(matches(isDisplayed()));
             assertNull(snapshot().profile);
             assertNull(FirebaseAuth.getInstance(sessionApp).getCurrentUser());
-            unavailable.set(false);
+            Tasks.await(db.enableNetwork(), 10, TimeUnit.SECONDS);
             onView(withId(R.id.btnLogin)).check(matches(isEnabled()));
             uiLogin("customer", "emulator-only-fixture-123!");
             waitPhase(AuthRepository.Phase.READY);
@@ -1196,6 +1257,176 @@ public class BankingFlowTest {
             waitPhase(AuthRepository.Phase.SIGNED_OUT);
             onView(withId(R.id.tvSessionMessage)).check(matches(withText(R.string.login_failed)));
             onView(withId(R.id.btnLogin)).check(matches(isEnabled()));
+        }
+    }
+
+    @Test
+    public void sessionServerWrittenViewEnforcesSdkRules() throws Exception {
+        sessionSetup(new ApiClient(emulatorBackend()));
+        signIn("customer");
+        waitPhase(AuthRepository.Phase.READY);
+        FirebaseFirestore db = FirebaseFirestore.getInstance(sessionApp);
+        com.google.firebase.firestore.DocumentSnapshot view = Tasks.await(
+                db.document("clientProfiles/test-customer").get(com.google.firebase.firestore.Source.SERVER),
+                15, TimeUnit.SECONDS);
+        assertEquals(12, view.getData().size());
+        assertFalse(view.contains("identityNumber"));
+        assertFalse(view.getMetadata().isFromCache());
+        for (Task<?> denied : new Task<?>[]{
+                db.document("clientProfiles/test-officer").get(com.google.firebase.firestore.Source.SERVER),
+                db.document("users/test-customer").get(com.google.firebase.firestore.Source.SERVER),
+                db.document("clientProfiles/test-customer").update("role", "OFFICER")
+        }) {
+            try {
+                Tasks.await(denied, 15, TimeUnit.SECONDS);
+                org.junit.Assert.fail("Rules must deny this client request");
+            } catch (java.util.concurrent.ExecutionException error) {
+                assertTrue(error.getCause() instanceof FirebaseFirestoreException);
+                assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED,
+                        ((FirebaseFirestoreException) error.getCause()).getCode());
+            }
+        }
+    }
+
+    @Test
+    public void sessionServerReadRejectsCachedLockedMissingAndChangedRole() throws Exception {
+        sessionSetup(new ApiClient(emulatorBackend()) {
+            @Override
+            public Task<UserProfile> me(String token) {
+                throw new AssertionError("Session READY must not call /me");
+            }
+        });
+        signIn("customer");
+        waitPhase(AuthRepository.Phase.READY);
+        FirebaseFirestore db = FirebaseFirestore.getInstance(sessionApp);
+        String base = "http://" + arguments().getString("m1EmulatorHost", "10.0.2.2") + ":8080/v1/projects/demo-monebank-test/databases/(default)/documents/";
+        HttpURLConnection get = request(base + "clientProfiles/test-customer", "GET", "owner");
+        JSONObject original;
+        try {
+            assertEquals(200, get.getResponseCode());
+            original = new JSONObject(read(get.getInputStream()));
+        } finally {
+            get.disconnect();
+        }
+        try {
+            Tasks.await(db.disableNetwork(), 10, TimeUnit.SECONDS);
+            main(() -> repository.resume());
+            waitPhase(AuthRepository.Phase.RETRY);
+            assertNull(snapshot().profile);
+            Tasks.await(db.enableNetwork(), 10, TimeUnit.SECONDS);
+            main(() -> repository.resume());
+            waitPhase(AuthRepository.Phase.READY);
+            emulatorDocument("users/test-customer?updateMask.fieldPaths=status", "PATCH",
+                    new JSONObject("{\"fields\":{\"status\":{\"stringValue\":\"LOCKED\"}}}"));
+            main(() -> repository.resume());
+            waitPhase(AuthRepository.Phase.DENIED);
+            assertNull(snapshot().profile);
+            emulatorDocument("users/test-customer?updateMask.fieldPaths=status", "PATCH",
+                    new JSONObject("{\"fields\":{\"status\":{\"stringValue\":\"ACTIVE\"}}}"));
+            emulatorDocument("clientProfiles/test-customer", "DELETE", null);
+            main(() -> repository.resume());
+            waitPhase(AuthRepository.Phase.DENIED);
+            emulatorDocument("clientProfiles/test-customer", "PATCH", original);
+            emulatorDocument("users/test-customer?updateMask.fieldPaths=role", "PATCH",
+                    new JSONObject("{\"fields\":{\"role\":{\"stringValue\":\"OFFICER\"}}}"));
+            main(() -> repository.resume());
+            waitPhase(AuthRepository.Phase.DENIED); // stale CUSTOMER view cannot grant a role.
+            emulatorDocument("clientProfiles/test-customer?updateMask.fieldPaths=role", "PATCH",
+                    new JSONObject("{\"fields\":{\"role\":{\"stringValue\":\"OFFICER\"}}}"));
+            main(() -> repository.resume());
+            waitPhase(AuthRepository.Phase.READY);
+            assertEquals("OFFICER", snapshot().profile.role);
+            assertEquals("test-customer", snapshot().profile.uid);
+        } finally {
+            Tasks.await(db.enableNetwork(), 10, TimeUnit.SECONDS);
+            emulatorDocument("users/test-customer?updateMask.fieldPaths=status&updateMask.fieldPaths=role", "PATCH",
+                    new JSONObject("{\"fields\":{\"status\":{\"stringValue\":\"ACTIVE\"},\"role\":{\"stringValue\":\"CUSTOMER\"}}}"));
+            emulatorDocument("clientProfiles/test-customer", "PATCH", original);
+        }
+    }
+
+    @Test
+    public void sessionBackgroundInvalidatesPendingGeneration() throws Exception {
+        GateApi gate = new GateApi();
+        sessionSetup(gate);
+        signIn("customer");
+        gate.awaitCount(1);
+        main(() -> repository.background());
+        assertNull(snapshot().profile);
+        main(() -> gate.succeed(0, "test-customer", "CUSTOMER"));
+        assertEquals(AuthRepository.Phase.RETRY, snapshot().phase);
+        main(() -> repository.resume());
+        gate.awaitCount(2);
+        main(() -> gate.succeed(1, "test-customer", "CUSTOMER"));
+        waitPhase(AuthRepository.Phase.READY);
+        main(() -> repository.background());
+        assertNull(snapshot().profile);
+        main(() -> repository.resume());
+        gate.awaitCount(3);
+        main(() -> gate.succeed(2, "test-customer", "CUSTOMER"));
+        waitPhase(AuthRepository.Phase.READY);
+    }
+
+    @Test
+    public void sessionForegroundRefreshRejectsDisabledIdentity() throws Exception {
+        sessionSetup(new ApiClient(emulatorBackend()));
+        signIn("officer");
+        waitPhase(AuthRepository.Phase.READY);
+        FirebaseUser user = FirebaseAuth.getInstance(sessionApp).getCurrentUser();
+        long authTime = Tasks.await(user.getIdToken(false), 10, TimeUnit.SECONDS).getAuthTimestamp();
+        Thread.sleep(1100);
+        main(() -> repository.background());
+        main(() -> repository.resume());
+        waitPhase(AuthRepository.Phase.READY);
+        assertEquals(authTime, Tasks.await(user.getIdToken(false), 10, TimeUnit.SECONDS).getAuthTimestamp());
+        try {
+            emulatorAuthDisabled("test-officer", true);
+            main(() -> repository.background());
+            main(() -> repository.resume());
+            waitPhase(AuthRepository.Phase.SIGNED_OUT);
+            assertNull(snapshot().profile);
+            assertNull(FirebaseAuth.getInstance(sessionApp).getCurrentUser());
+        } finally {
+            emulatorAuthDisabled("test-officer", false);
+        }
+    }
+
+    private void emulatorAuthDisabled(String uid, boolean disabled) throws Exception {
+        assertEquals("demo-monebank-test", sessionApp.getOptions().getProjectId());
+        HttpURLConnection call = request(
+                "http://" + arguments().getString("m1EmulatorHost", "10.0.2.2") + ":9099/identitytoolkit.googleapis.com/v1/projects/demo-monebank-test/accounts:update",
+                "POST", "owner"
+        );
+        try {
+            call.setDoOutput(true);
+            call.setRequestProperty("Content-Type", "application/json");
+            try (java.io.OutputStream output = call.getOutputStream()) {
+                output.write(new JSONObject().put("localId", uid).put("disableUser", disabled)
+                        .toString().getBytes(StandardCharsets.UTF_8));
+            }
+            assertEquals(200, call.getResponseCode());
+        } finally {
+            call.disconnect();
+        }
+    }
+
+    private void emulatorDocument(String path, String method, JSONObject body) throws Exception {
+        assertEquals("demo-monebank-test", sessionApp.getOptions().getProjectId());
+        HttpURLConnection call = request(
+                "http://" + arguments().getString("m1EmulatorHost", "10.0.2.2") + ":8080/v1/projects/demo-monebank-test/databases/(default)/documents/" + path,
+                method, "owner"
+        );
+        try {
+            if (body != null) {
+                call.setDoOutput(true);
+                call.setRequestProperty("Content-Type", "application/json");
+                try (java.io.OutputStream output = call.getOutputStream()) {
+                    output.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            assertEquals(200, call.getResponseCode());
+        } finally {
+            call.disconnect();
         }
     }
 
@@ -1336,7 +1567,7 @@ public class BankingFlowTest {
                     error
             );
         }
-        // Let lifecycle navigation and /me on MainActivity settle before assertions.
+        // Let lifecycle navigation and SDK verification on MainActivity settle before assertions.
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
         until(() -> snapshot().phase == phase);
     }
@@ -1413,8 +1644,7 @@ public class BankingFlowTest {
             super(emulatorBackend());
         }
 
-        @Override
-        public synchronized Task<UserProfile> me(String token) {
+        synchronized Task<UserProfile> load(FirebaseUser user) {
             TaskCompletionSource<UserProfile> pending = new TaskCompletionSource<>();
             requests.add(pending);
             return pending.getTask();
@@ -1433,7 +1663,10 @@ public class BankingFlowTest {
         }
 
         synchronized void fail(int index, int status) {
-            requests.get(index).setException(new ApiClient.Failure(status));
+            FirebaseFirestoreException.Code code = status == 401 ?
+                    FirebaseFirestoreException.Code.UNAUTHENTICATED : status == 403 ?
+                    FirebaseFirestoreException.Code.PERMISSION_DENIED : FirebaseFirestoreException.Code.UNAVAILABLE;
+            requests.get(index).setException(new FirebaseFirestoreException("Injected SDK failure", code));
         }
     }
 
@@ -1452,7 +1685,7 @@ public class BankingFlowTest {
         FirebaseApp isolated = FirebaseApp.initializeApp(context, options, "auth-test");
         FirebaseAuth auth = FirebaseAuth.getInstance(isolated);
         try {
-            auth.useEmulator("10.0.2.2", 9099);
+            auth.useEmulator(arguments().getString("m1EmulatorHost", "10.0.2.2"), 9099);
             Tasks.await(
                     auth.signInWithEmailAndPassword(
                             "customer@test.invalid",

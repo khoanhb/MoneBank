@@ -178,9 +178,9 @@ classDiagram
     TransactionServiceModule ..> SecurityModule
     TransactionServiceModule ..> DatabaseModule
 
-    note for LoginActivity "Hiện có: Firebase → /me → shell theo role; không mặc định role khi thiếu profile. SessionFragments là nhóm năm Fragment thật, Home/Profile/Officer có nghiệp vụ hồ sơ/account; Services/History còn khung. AccountDetail/CustomerEditor là Fragment con có guard."
+    note for LoginActivity "Hiện có: Firebase → /me → shell theo role. Không mặc định role khi thiếu profile. SessionFragments là nhóm năm Fragment thật, Home/Profile/Officer có nghiệp vụ hồ sơ/account. Services/History còn khung. AccountDetail/CustomerEditor là Fragment con có guard."
     note for MainModule "Các node có stereotype module là module Python, không phải class đã được tạo. HealthResponse / OfficerCheckResponse cũng đã có trong schemas.py."
-    note for TransactionServiceModule "Engine và UI transfer đã có source dở; chưa nghiệm thu tiền đầu cuối. transaction_detail còn leak balanceAfter đối tác cần sửa cùng migration history."
+    note for TransactionServiceModule "Engine và UI transfer đã có source dở. Chưa nghiệm thu tiền đầu cuối. transaction_detail còn leak balanceAfter đối tác cần sửa cùng migration history."
 
     namespace ThietKeDocSDKVaAI {
         class TransactionRecord {
@@ -210,11 +210,11 @@ classDiagram
         }
     }
     FirestoreRulesTest --> FirebaseFirestore : named app / emulator / memory cache
-    AuthRepository ..> FirebaseFirestore : thiết kế refresh + clientProfiles server-read
+    AuthRepository --> FirebaseFirestore : refresh + clientProfiles server-read
     BankRepository ..> FirebaseFirestore : thiết kế profile/account/history reads
     BankRepository ..> TransactionRecord : thiết kế map history view
     ChatRepository ..> FirebaseAI : thiết kế Gemini Developer API / App Check
-    note for FirebaseFirestore "SDK đã thêm; AuthRepository và BankRepository vẫn dùng API trong ứng dụng. View server-written chưa migration."
+    note for FirebaseFirestore "AuthRepository đã có source chuyển đổi phiên sang SDK. BankRepository vẫn dùng API. View/Rules cloud chưa triển khai."
 
     namespace ThietKeMapsVaRoutes {
         class MapFragment {
@@ -226,22 +226,27 @@ classDiagram
         class IntegrationRepository {
             <<planned>>
         }
-        class SupportMapFragment {
-            <<GoogleMapsSDK>>
+        class MapView {
+            <<MapLibreSDK_debug_only>>
         }
         class IntegrationServiceModule {
             <<planned_integration_service_py>>
         }
-        class GoogleRoutesAPI {
-            <<external_candidate>>
+        class HeiGITRoutesAPI {
+            <<external>>
         }
     }
     MapFragment ..> MapViewModel
-    MapFragment ..> SupportMapFragment : native map / markers
+    MapFragment ..> MapView : native map / markers
     MapViewModel ..> IntegrationRepository
     IntegrationRepository ..> FirebaseFirestore : planned branches read after Rules
     IntegrationRepository ..> ApiClient : trusted routing endpoint
     ApiClient ..> IntegrationServiceModule : planned integration router
-    IntegrationServiceModule ..> GoogleRoutesAPI : server key / WALK
-    note for GoogleRoutesAPI "Chưa thử thật. SHORTER_DISTANCE không hỗ trợ WALK; chọn min tuyến trả về không chứng minh tối ưu toàn mạng đường."
-    note for SupportMapFragment "Chưa thêm vào app. Android key giới hạn package/SHA-1; project Maps riêng, Firebase giữ Spark. Không Map ID hoặc web frontend."
+    IntegrationServiceModule ..> HeiGITRoutesAPI : server key / foot-walking / shortest
+    note for HeiGITRoutesAPI "Endpoint mới trả 5 tuyến foot-walking/shortest tại POI Việt Nam. Cổng vào và luồng ứng dụng chưa nghiệm thu."
+    note for MapView "SDK13.7.1 OpenGL debug spike. MapFragment/luồng vị trí chưa nối. Kiểm API37, native64bit alignment16KB. Firebase Spark."
+
+    class MapLibreTest {
+        <<nested_instrumentation_opt_in>>
+    }
+    MapLibreTest ..> MapView : renderer / native cache / lifecycle

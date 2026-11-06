@@ -20,8 +20,8 @@ def public_profile(uid, data):
         **{
             key: data.get(key, default)
             for key, default in {
-                "role": "CUSTOMER",
-                "status": "ACTIVE",
+                "role": "",
+                "status": "",
                 "displayName": "",
                 "phone": "",
                 "contactAddress": "",
@@ -35,6 +35,22 @@ def public_profile(uid, data):
     )
     number = data.get("identityNumber", "")
     result["identityNumberMasked"] = ("•" * (len(number) - 4) + number[-4:]) if number else ""
+    return result
+
+
+def client_profile(uid, data):
+    """Only this projection may be written to the mobile-readable document."""
+    if data.get("role") not in {"CUSTOMER", "OFFICER"} or data.get("status") not in {
+        "ACTIVE",
+        "LOCKED",
+        "PROVISIONING",
+    }:
+        raise ValueError("Explicit supported role and status are required")
+    result = public_profile(uid, data)
+    if type(result["version"]) is not int or result["version"] < 0:
+        raise ValueError("Invalid profile version")
+    if any(not isinstance(value, str) for key, value in result.items() if key != "version"):
+        raise ValueError("Invalid profile field type")
     return result
 
 
@@ -62,6 +78,10 @@ def patch_profile(db, actor, uid, payload, officer=False):
             raise HTTPException(409, "PROFILE_VERSION_CONFLICT")
         updates = dict(changes, version=payload.version + 1, updatedAt=now())
         tx.update(ref, updates)
+        tx.set(
+            db.collection("clientProfiles").document(uid),
+            client_profile(uid, dict(data, **updates)),
+        )
         tx.create(
             audit,
             dict(
@@ -225,27 +245,28 @@ def provision(db, firebase_app, actor, payload):
                     raise HTTPException(409, "PROFILE_CONFLICT")
                 if used.exists:
                     return False
-                tx.create(
-                    profile_ref,
-                    dict(
-                        role="CUSTOMER",
-                        status="PROVISIONING",
-                        kycStatus="NOT_SUBMITTED",
-                        version=0,
-                        createdAt=now(),
-                        **{
-                            k: values[k]
-                            for k in (
-                                "email",
-                                "displayName",
-                                "phone",
-                                "contactAddress",
-                                "dateOfBirth",
-                                "identityType",
-                                "identityNumber",
-                            )
-                        },
-                    ),
+                profile_data = dict(
+                    role="CUSTOMER",
+                    status="PROVISIONING",
+                    kycStatus="NOT_SUBMITTED",
+                    version=0,
+                    createdAt=now(),
+                    **{
+                        k: values[k]
+                        for k in (
+                            "email",
+                            "displayName",
+                            "phone",
+                            "contactAddress",
+                            "dateOfBirth",
+                            "identityType",
+                            "identityNumber",
+                        )
+                    },
+                )
+                tx.create(profile_ref, profile_data)
+                tx.set(
+                    db.collection("clientProfiles").document(uid), client_profile(uid, profile_data)
                 )
                 tx.create(
                     db.collection("accounts").document(data["accountId"]),
@@ -274,10 +295,16 @@ def provision(db, firebase_app, actor, payload):
         def finish(tx):
             current = ref.get(transaction=tx).to_dict()
             login = login_ref.get(transaction=tx).to_dict() or {}
+            profile_ref = db.collection("users").document(uid)
+            profile = profile_ref.get(transaction=tx).to_dict() or {}
             if login.get("uid") != uid or login.get("requestId") != payload.requestId:
                 raise HTTPException(409, "PHONE_RESERVATION_CONFLICT")
             if current["state"] != "DONE":
-                tx.update(db.collection("users").document(uid), {"status": "ACTIVE"})
+                tx.update(profile_ref, {"status": "ACTIVE"})
+                tx.set(
+                    db.collection("clientProfiles").document(uid),
+                    client_profile(uid, dict(profile, status="ACTIVE")),
+                )
                 tx.update(login_ref, {"state": "ACTIVE"})
                 tx.update(ref, dict(state="DONE", errorCode=None, updatedAt=now()))
                 tx.create(

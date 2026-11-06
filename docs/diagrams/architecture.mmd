@@ -1,25 +1,25 @@
 flowchart TB
-    subgraph DEVICE["Thiết bị Android — Java / XML / ViewBinding"]
-        LOGIN["LoginActivity — hiện có\nSĐT + password; ghi nhớ / email reset / Hỗ trợ"]
+    subgraph DEVICE["Thiết bị Android : Java / XML / ViewBinding"]
+        LOGIN["LoginActivity : hiện có\nSĐT + password. Ghi nhớ / email reset / Hỗ trợ"]
         SDK["Firebase Auth SDK"]
-        TEST["BankingFlowTest / FirestoreRulesTest\nopt-in; named Firebase app cho SDK/Rules test"]
-        UI["MainActivity / guarded NavHost / Fragment\nKH: profile/accounts; NV: customer editor"]
-        SESSION["SessionViewModel → AuthRepository\ngeneration / UID / token expiry\nApiClient → /me"]
+        TEST["BankingFlowTest / FirestoreRulesTest\nopt-in. Named Firebase app cho SDK/Rules test"]
+        UI["MainActivity / guarded NavHost / Fragment\nKH: profile/accounts. NV: customer editor"]
+        SESSION["SessionViewModel → AuthRepository\ngeneration / UID / token expiry\nforced refresh → clientProfiles server-read"]
         BANK["Account/Profile/OfficerViewModel → BankRepository\nrequestId phục hồi theo UID, không mật khẩu"]
-        READS["Thiết kế: Firestore SDK reads trong Repository\nSource.SERVER / memory-only cache\ncallback theo UID/generation; gỡ listener logout"]
-        CHAT["Thiết kế: ChatViewModel → ChatRepository\nAI Logic Java / Futures; action allowlist"]
-        MAP["Thiết kế: MapFragment → MapViewModel → IntegrationRepository\nSupportMapFragment native; marker thường\nvị trí và branches theo quyền / lifecycle"]
+        READS["Thiết kế: Firestore SDK reads trong Repository\nSource.SERVER / memory-only cache\ncallback theo UID/generation. Gỡ listener logout"]
+        CHAT["Thiết kế: ChatViewModel → ChatRepository\nAI Logic Java / Futures. Action allowlist"]
+        MAP["Thiết kế: MapFragment → MapViewModel → IntegrationRepository\nMapLibre MapView native. Marker thường\nvị trí và branches theo quyền / lifecycle"]
         LOGIN --> SESSION
         SESSION -- "đổi custom token" --> SDK
         UI --> SESSION
     end
 
-    subgraph SERVER["Backend demo — máy chạy Python"]
-        API["FastAPI main.py — hiện có\n/health · /me · /officer/check · /api/v1"]
-        GUARD["security.py — hiện có\nverify token + revoked/disabled\nđọc role/status từ DB"]
-        PHONE["security.py — phone login/reset\nHMAC mapping → Firebase password check\ncustom token cùng UID / reset email đã lưu"]
-        ADMIN["database.py — hiện có\nFirebase Admin / ADC hoặc emulator"]
-        CUSTOMERS["customer_service / account_service — hiện có\nwhitelist + audit + provisioning\naccountNumber reservation transaction"]
+    subgraph SERVER["Backend Python"]
+        API["FastAPI main.py : hiện có\n/health · /me · /officer/check · /api/v1"]
+        GUARD["security.py : hiện có\nverify token + revoked/disabled\nđọc role/status từ DB"]
+        PHONE["security.py : phone login/reset\nHMAC mapping → Firebase password check\ncustom token cùng UID / reset email đã lưu"]
+        ADMIN["database.py : hiện có\nFirebase Admin / ADC hoặc emulator"]
+        CUSTOMERS["customer_service / account_service : hiện có\nwhitelist + audit + provisioning\naccountNumber reservation transaction"]
         ENGINE["Source đang dở: transaction_service / security\ndraft / confirm / ledger / TOTP\nTransfer / Verify / TransactionViewModel"]
         FILES["Dự kiến: file ảnh + ONNX local\nngoài Git, truy cập qua API có quyền"]
         INTEGRATION["Dự kiến: integration_service\nprovider ngoài DB transaction"]
@@ -36,7 +36,7 @@ flowchart TB
 
     subgraph GOOGLE["Ranh tin cậy Firebase"]
         AUTH["Firebase Authentication\nEmail/Password do backend xác thực\nAndroid dùng custom token cùng UID"]
-        CLOUD["Firestore Standard / Spark\ncloud Rules chưa đổi; chưa tạo mobile views"]
+        CLOUD["Firestore Standard / Spark\ncloud Rules chưa đổi. Chưa tạo mobile views"]
         RULES["Rules source/emulator: ACTIVE + role + owner\nclientProfiles get / accounts query / history theo UID\nmọi mobile write và users/raw ledger: DENY"]
         VIEWS["Thiết kế: clientProfiles / history whitelist\nserver ghi cùng nguồn chuẩn/commit tiền\nkhông raw identity hoặc balance đối tác"]
         AI["Firebase AI Logic → Gemini Developer API\nSDK spike: gemini-3.5-flash-lite / Spark / App Check debug đạt\nChat UI và production provider chưa nối"]
@@ -45,7 +45,7 @@ flowchart TB
         VIEWS -.-> CLOUD
     end
 
-    SESSION -- "ID token / Bearer; role/status server" --> API
+    SESSION -- "ID token / Bearer. Role/status server" --> API
     SDK --> AUTH
     TEST --> EMU
     TEST --> API
@@ -54,24 +54,24 @@ flowchart TB
     ADMIN -- "ADC + IAM: cloud mode" --> CLOUD
     TEST --> RULES
     TEST --> AI
-    SESSION -. "thiết kế: forced refresh rồi SDK profile để READY" .-> READS
+    SESSION -- "source chuyển đổi phiên, cloud chưa triển khai" --> READS
     BANK -. "thiết kế: profile/account/history reads" .-> READS
     READS -.-> RULES
     UI -.-> CHAT -.-> AI
     ADMIN -. "thiết kế: atomic source + view" .-> VIEWS
 
-    subgraph PARTNER["Tích hợp dự kiến — chưa phải luồng app đã chạy"]
-        DEMO["DemoBank — process API riêng\nSQLite: accounts / incomingTransfers / entries"]
+    subgraph PARTNER["Tích hợp dự kiến : chưa phải luồng app đã chạy"]
+        DEMO["DemoBank : process API riêng\nSQLite: accounts / incomingTransfers / entries"]
         PAY["VNPay sandbox\nHTTPS IPN → kiểm chữ ký + idempotency"]
-        MAPSSDK["Google Maps SDK Android — thiết kế chưa nối\nAndroid key giới hạn package + SHA-1\nkhông Map ID / WebView / Leaflet"]
-        ROUTE["Google Routes WALK — ứng viên chưa thử\nserver key riêng; distance / duration / polyline\nchưa chứng minh shortest"]
+        MAPSSDK["MapLibre Native + OSM : SDK debug spike\nUser-Agent / cache tile / attribution\nkhông Google billing / WebView"]
+        ROUTE["HeiGIT foot-walking / shortest\nkey server. Endpoint / quota hiện hành\n5 tuyến POI Việt Nam đã thử\ncổng vào / luồng app chưa nghiệm thu"]
     end
     INTEGRATION -. "HMAC / transferId / đối soát" .-> DEMO
     INTEGRATION -. "checkout / IPN" .-> PAY
     UI -.-> MAP -.-> MAPSSDK
     MAP -. "route request qua API đã kiểm phiên" .-> API
     INTEGRATION -.-> ROUTE
-    NOTE["Maps/Routes dùng Cloud project riêng khi có billing được duyệt\nFirebase vẫn Spark; key Routes không vào APK\nHeiGIT chỉ là bằng chứng provider cũ, chưa phải Google PASS"]
+    NOTE["MapLibre là renderer. Nguồn OSM phải tuân tile policy\nFirebase Spark. Key HeiGIT chỉ server\nSDK spike không thay nghiệm thu luồng vị trí/route"]
     NOTE -.-> MAPSSDK
     NOTE -.-> ROUTE
 

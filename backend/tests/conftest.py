@@ -68,6 +68,11 @@ def identities(emulator):
             db.collection("loginPhones").document(phone_key(phone)).set(
                 {"uid": uid, "state": "ACTIVE"}
             )
+            if profile[0] in {"CUSTOMER", "OFFICER"}:
+                from backend.services.customer_service import client_profile
+
+                stored = db.collection("users").document(uid).get().to_dict()
+                db.collection("clientProfiles").document(uid).set(client_profile(uid, stored))
         if label == "customer":
             # Even an OFFICER claim is ignored: the authoritative role is in Firestore.
             auth.set_custom_user_claims(uid, {"role": "OFFICER"}, app=firebase_app)

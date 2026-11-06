@@ -80,6 +80,10 @@ def test_p01_p02_end_to_end_and_replay(emulator, identities):
     stored = db.collection("provisioningRequests").document(p["requestId"]).get().to_dict()
     assert "password" not in str(stored) and p["password"] not in str(stored)
     assert not auth.get_user(result["desiredUid"], app=app).disabled
+    source = db.collection("users").document(result["desiredUid"]).get().to_dict()
+    view = db.collection("clientProfiles").document(result["desiredUid"]).get().to_dict()
+    assert view == customer_service.client_profile(result["desiredUid"], source)
+    assert "identityNumber" not in view and view["identityNumberMasked"].endswith("0002")
 
 
 @pytest.mark.parametrize("stage", ["auth", "advance", "profile", "enable", "finish"])
@@ -126,6 +130,9 @@ def test_p03_retry_each_boundary(emulator, identities, stage):
     assert r.status_code == 503, r.text
     state = client.get("/api/v1/officer/provisioning/" + p["requestId"], headers=h).json()
     uid = state["desiredUid"]
+    view = db.collection("clientProfiles").document(uid).get()
+    if view.exists:
+        assert view.to_dict()["status"] == "PROVISIONING"
     if stage == "auth":
         assert state["state"] == "RESERVED"
         with pytest.raises(auth.UserNotFoundError):
@@ -138,6 +145,7 @@ def test_p03_retry_each_boundary(emulator, identities, stage):
         assert client.get("/me", headers={"Authorization": "Bearer " + token}).status_code == 403
     r = client.post("/api/v1/officer/customers", json=p, headers=h)
     assert r.status_code == 200 and r.json()["desiredUid"] == uid and r.json()["state"] == "DONE"
+    assert db.collection("clientProfiles").document(uid).get().to_dict()["status"] == "ACTIVE"
     assert len(list(db.collection("accounts").where("ownerUid", "==", uid).stream())) == 1
 
 

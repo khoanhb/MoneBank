@@ -212,6 +212,107 @@ def test_bootstrap_officer_local_explicit_target(emulator):
 
 
 @pytest.mark.parametrize(
+    "role,status", [("CUSTOMER", "ACTIVE"), ("OFFICER", "ACTIVE"), ("CUSTOMER", "LOCKED")]
+)
+def test_selected_client_profile_migration_is_whitelisted_and_idempotent(emulator, role, status):
+    from unittest.mock import patch
+    from backend.seed import migrate_client_profile
+    from backend.services.customer_service import client_profile
+
+    _, app, db = emulator
+    uid = "view-migration-" + role.lower() + "-" + status.lower()
+    email = uid + "@test.invalid"
+    try:
+        auth.get_user(uid, app=app)
+    except auth.UserNotFoundError:
+        auth.create_user(uid=uid, email=email, app=app)
+    original = dict(
+        role=role,
+        status=status,
+        identityNumber="000000000123",
+        version=3,
+        encryptedTotpSecret="private-fixture",
+        password="never-copy",
+    )
+    source = db.collection("users").document(uid)
+    view = db.collection("clientProfiles").document(uid)
+    source.set(original)
+    view.set({"identityNumber": "stale-private-fixture"})
+    settings = Settings.from_env()
+    options = dict(
+        settings=settings,
+        project=settings.project_id,
+        mode=settings.mode,
+        confirm_project=settings.project_id,
+        uid=uid,
+        confirm_uid=uid,
+        expected_email=email,
+    )
+
+    # The CLI normally owns its connection. Keep this fixture connection alive for assertions.
+    with patch("backend.seed.connect", return_value=(app, db)), patch(
+        "backend.seed.delete_app"
+    ), patch.object(db, "close"):
+        dry = migrate_client_profile(**options)
+        assert dry["result"] == "DRY_RUN" and dry["selectedCount"] == dry["changedCount"] == 1
+        assert view.get().to_dict() == {"identityNumber": "stale-private-fixture"}
+        assert "identityNumber" in dry["changedFields"] and "password" not in dry["changedFields"]
+        assert migrate_client_profile(**options, apply=True)["result"] == "APPLIED"
+        assert migrate_client_profile(**options, apply=True)["result"] == "UNCHANGED"
+        for changed in (
+            {"confirm_uid": "other"},
+            {"confirm_project": "other"},
+            {"expected_email": "other@test.invalid"},
+        ):
+            with pytest.raises(ValueError):
+                migrate_client_profile(**(options | changed), apply=True)
+        source.update({"role": "ADMIN"})
+        with pytest.raises(ValueError):
+            migrate_client_profile(**options, apply=True)
+        source.set(original)
+    assert view.get().to_dict() == client_profile(uid, original)
+    assert len(view.get().to_dict()) == 12
+    assert source.get().to_dict() == original
+    assert not auth.get_user(uid, app=app).disabled
+
+
+def test_profile_and_view_rollback_together(emulator):
+    from backend.services.customer_service import patch_profile, client_profile
+    from backend.schemas import ContactPatch
+    from unittest.mock import patch
+    from google.api_core.exceptions import ServiceUnavailable
+    from google.cloud.firestore_v1.transaction import Transaction
+
+    db = emulator[2]
+    uid = "view-atomic-profile"
+    source = db.collection("users").document(uid)
+    view = db.collection("clientProfiles").document(uid)
+    original = dict(role="CUSTOMER", status="ACTIVE", version=0, contactAddress="Before")
+    source.set(original)
+    view.set(client_profile(uid, original))
+    payload = ContactPatch(version=0, contactAddress="After")
+    with patch.object(Transaction, "_commit", side_effect=ServiceUnavailable("fixture outage")):
+        with pytest.raises(ServiceUnavailable):
+            patch_profile(db, uid, uid, payload)
+    assert source.get().to_dict() == original
+    assert view.get().to_dict() == client_profile(uid, original)
+    patch_profile(db, uid, uid, payload)
+    assert view.get().to_dict() == client_profile(uid, source.get().to_dict())
+    assert view.get().to_dict()["version"] == 1
+
+
+def test_refreshed_issue_time_does_not_grant_recent_login():
+    from backend.security import require_recent
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as denied:
+        require_recent(
+            dict(role="CUSTOMER", auth_time=int(time.time()) - 600, iat=int(time.time()))
+        )
+    assert denied.value.detail == "RECENT_LOGIN_REQUIRED"
+
+
+@pytest.mark.parametrize(
     "mode,project,auth_host,db_host",
     [
         ("cloud", "demo-test", "", ""),

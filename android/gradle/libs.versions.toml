@@ -11,8 +11,12 @@ lifecycle = "2.10.0"
 navigation = "2.9.7"
 firebaseBom = "35.0.0"
 guava = "33.7.2-android"
+maplibre = "13.7.1"
+maplibreHttp = "4.12.0"
 
 [libraries]
+maplibre = { group = "org.maplibre.gl", name = "android-sdk-opengl", version.ref = "maplibre" }
+maplibre-http = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "maplibreHttp" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }
 firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore" }

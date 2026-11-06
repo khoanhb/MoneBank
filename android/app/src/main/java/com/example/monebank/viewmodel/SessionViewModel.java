@@ -30,4 +30,8 @@ public final class SessionViewModel extends ViewModel {
     public void signOut() {
         auth.signOut();
     }
+
+    public void background() {
+        auth.background();
+    }
 }

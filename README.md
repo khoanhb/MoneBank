@@ -1,23 +1,23 @@
 # MoneBank
 
-Đồ án Android dùng Java/XML/ViewBinding, Firebase Authentication, Firestore và backend FastAPI. Tiền/danh tính phục vụ thử nghiệm; VNPay dự kiến dùng sandbox và ngân hàng phía nhận DemoBank là mô phỏng.
+Đồ án Android dùng Java/XML/ViewBinding, Firebase Authentication, Firestore và backend FastAPI. Tiền/danh tính phục vụ thử nghiệm. VNPay dự kiến dùng sandbox và ngân hàng phía nhận DemoBank là mô phỏng.
 
 ## Trạng thái
 
-Backend kiểm Firebase ID token và hồ sơ/vai trò từ Firestore. Android có LoginActivity → `/me` → shell KH/NV, hồ sơ liên hệ theo whitelist, danh sách/chi tiết ba loại tài khoản và luồng NV tìm/tạo KH/mở tài khoản qua Admin SDK backend. Tài khoản mới có số duy nhất, số dư 0 và KYC_PENDING. Provisioning khôi phục bằng cùng requestId khi lỗi từng phần; không đổi Firebase session của NV. Engine TOTP/tiền và giao diện chuyển tiền có source đang hoàn thiện, chưa nghiệm thu đầu cuối. Duyệt KYC và các tích hợp dịch vụ chưa hoàn thành trong ứng dụng. Kết quả emulator và giới hạn cloud được ghi riêng trong tài liệu kiểm thử.
+Backend kiểm Firebase ID token và hồ sơ/vai trò từ Firestore. Android có LoginActivity → forced token refresh → clientProfiles SDK server-read → shell KH/NV, hồ sơ liên hệ theo whitelist, danh sách/chi tiết ba loại tài khoản và luồng NV tìm/tạo KH/mở tài khoản qua Admin SDK backend. Tài khoản mới có số duy nhất, số dư 0 và KYC_PENDING. Provisioning khôi phục bằng cùng requestId khi lỗi từng phần. Không đổi Firebase session của NV. Engine TOTP/tiền và giao diện chuyển tiền có source đang hoàn thiện, chưa nghiệm thu đầu cuối. Duyệt KYC và các tích hợp dịch vụ chưa hoàn thành trong ứng dụng. Kết quả emulator và giới hạn cloud được ghi riêng trong tài liệu kiểm thử.
 
-Đã thêm Firestore Android SDK và kiểm Rules đọc profile/account/history theo owner trên emulator; phiên và các màn nghiệp vụ hiện vẫn đọc qua API. Rules/index trong source chưa deploy cloud, server chưa ghi các view clientProfiles/history. Firebase AI Logic Java đã thử thành công một câu tiếng Việt trên Spark với App Check debug; chưa có giao diện hội thoại hoặc action chatbot. Các kết quả này là nền kỹ thuật, không thay nghiệm thu chức năng sau chuyển đổi.
+Đã thêm Firestore Android SDK và kiểm Rules đọc profile/account/history theo owner trên emulator. Phiên đã đọc clientProfiles bằng SDK từ server sau forced token refresh. Các màn nghiệp vụ còn đọc qua API. Rules đã triển khai cloud, ba view hồ sơ kiểm thử đã migration và backend ghi view cùng cập nhật hồ sơ. History view và index chưa triển khai. Firebase AI Logic Java đã thử thành công một câu tiếng Việt trên Spark với App Check debug. Chưa có giao diện hội thoại hoặc action chatbot. Các kết quả này là nền kỹ thuật, không thay nghiệm thu chức năng sau chuyển đổi.
 
 ## Cấu trúc
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `android/` | Java/XML/ViewBinding; Login/Main, SessionViewModel, AuthRepository, ApiClient và navigation theo role |
+| `android/` | Java/XML/ViewBinding. Login/Main, SessionViewModel, AuthRepository, ApiClient và navigation theo role |
 | `backend/main.py` | Entry point FastAPI |
 | `backend/routers/` | Endpoint theo nhóm chức năng |
 | `backend/database.py` | Khởi tạo Firebase Admin/Firestore |
 | `backend/security.py` | Dependency xác thực và phân quyền |
-| `backend/schemas.py` | Pydantic schemas; request từ chối trường ngoài whitelist |
+| `backend/schemas.py` | Pydantic schemas. Request từ chối trường ngoài whitelist |
 | `backend/tests/` | Kiểm thử tự động |
 | `docs/` | Kiến trúc, minh chứng kiểm thử và báo cáo khi hoàn thiện |
 
@@ -30,39 +30,39 @@ python -m venv .venv
 .venv/Scripts/python.exe -m pip install -r backend/requirements.txt
 ```
 
-Tạo .env local theo backend/.env.example, điền project ID và credential hợp lệ. Không commit .env, service account hoặc ID token. Cloud dùng MONEBANK_MODE=cloud, không nhận biến emulator. Firestore database/rules/IAM phải được thiết lập trước; rules trong repo không tự deploy.
+Tạo .env local theo backend/.env.example, điền project ID và credential hợp lệ. Không commit .env, service account hoặc ID token. Cloud dùng MONEBANK_MODE=cloud, không nhận biến emulator. Firestore database/rules/IAM phải được thiết lập trước. Rules trong repo không tự deploy.
 
 ```powershell
 .venv/Scripts/python.exe -m uvicorn backend.main:app --env-file .env --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-GET /health kiểm process sống. GET /me cần Bearer Firebase ID token và users/uid có status ACTIVE, role CUSTOMER hoặc OFFICER. GET /officer/check chỉ cho nhân viên, không sửa dữ liệu. Không có endpoint bootstrap/sửa số dư/role. API nghiệp vụ dùng prefix `/api/v1`; `/me` và `/officer/check` giữ contract phiên cũ.
+GET /health kiểm process sống. GET /me cần Bearer Firebase ID token và users/uid có status ACTIVE, role CUSTOMER hoặc OFFICER. GET /officer/check chỉ cho nhân viên, không sửa dữ liệu. Không có endpoint bootstrap/sửa số dư/role. API nghiệp vụ dùng prefix `/api/v1`. `/me` và `/officer/check` giữ contract phiên cũ.
 
-Swagger UI có sẵn tại `/docs`, schema tại `/openapi.json` và ReDoc tại `/redoc` trên backend đang chạy. Postman là công cụ kiểm thử tùy chọn. Endpoint hồ sơ, tài khoản và provisioning khai báo response model và lỗi `code/requestId`; validation không trả lại input nhạy cảm.
+Swagger UI có sẵn tại `/docs`, schema tại `/openapi.json` và ReDoc tại `/redoc` trên backend đang chạy. Postman là công cụ kiểm thử tùy chọn. Endpoint hồ sơ, tài khoản và provisioning khai báo response model và lỗi `code/requestId`. Validation không trả lại input nhạy cảm.
 
-Đăng nhập Android dùng SĐT Việt Nam + mật khẩu qua `POST /api/v1/auth/login`. Backend chuẩn hóa SĐT về +84, tra mapping duy nhất trong `loginPhones`, kiểm mật khẩu bằng Firebase Auth rồi cấp custom token cho cùng UID; Firebase vẫn quản lý mật khẩu. Cần cấu hình local `LOGIN_PHONE_INDEX_KEY` ổn định, tối thiểu 32 byte và, khi chạy cloud, `FIREBASE_WEB_API_KEY` đúng project. Credential backend phải có khả năng ký custom token. Không đổi khóa chỉ mục tùy ý sau khi có dữ liệu. Cấu hình hoặc hồ sơ cũ chưa được chuyển đổi sẽ chưa đăng nhập bằng SĐT được.
+Đăng nhập Android dùng SĐT Việt Nam + mật khẩu qua `POST /api/v1/auth/login`. Backend chuẩn hóa SĐT về +84, tra mapping duy nhất trong `loginPhones`, kiểm mật khẩu bằng Firebase Auth rồi cấp custom token cho cùng UID. Firebase vẫn quản lý mật khẩu. Cần cấu hình local `LOGIN_PHONE_INDEX_KEY` ổn định, tối thiểu 32 byte và, khi chạy cloud, `FIREBASE_WEB_API_KEY` đúng project. Credential backend phải có khả năng ký custom token. Không đổi khóa chỉ mục tùy ý sau khi có dữ liệu. Cấu hình hoặc hồ sơ cũ chưa được chuyển đổi sẽ chưa đăng nhập bằng SĐT được.
 
-Quên mật khẩu nhận họ tên, SĐT, loại và số giấy tờ demo để đối chiếu; Firebase gửi link tới email khôi phục đã lưu, không nhận email đích tùy ý và không reset chỉ nhờ thông tin cá nhân. Response không phân biệt hồ sơ khớp/không khớp. Không dùng Firebase Phone Authentication/SMS cho luồng SĐT + mật khẩu này.
+Quên mật khẩu nhận họ tên, SĐT, loại và số giấy tờ định danh để đối chiếu. Firebase gửi link tới email khôi phục đã lưu, không nhận email đích tùy ý và không reset chỉ nhờ thông tin cá nhân. Response không phân biệt hồ sơ khớp/không khớp. Không dùng Firebase Phone Authentication/SMS cho luồng SĐT + mật khẩu này.
 
 ## Cấp hồ sơ nhân viên bằng lệnh local
 
-Tạo hoặc chọn danh tính Firebase Auth riêng trước; bootstrap chỉ tạo hồ sơ còn thiếu cho UID đó. Chạy trong terminal đã nạp đúng biến môi trường backend, bao gồm ADC riêng nếu dùng cloud. Điền project, UID và email chính xác; hai giá trị xác nhận phải trùng target. Lệnh mặc định chỉ dry-run:
+Tạo hoặc chọn danh tính Firebase Auth riêng trước. Bootstrap chỉ tạo hồ sơ còn thiếu cho UID đó. Chạy trong terminal đã nạp đúng biến môi trường backend, bao gồm ADC riêng nếu dùng cloud. Điền project, UID và email chính xác. Hai giá trị xác nhận phải trùng target. Lệnh mặc định chỉ dry-run:
 
 ```powershell
 python -m backend.seed --mode cloud --project PROJECT_ID --confirm-project PROJECT_ID --uid OFFICER_UID --confirm-uid OFFICER_UID --expected-email officer@example.test
 ```
 
-Thêm `--apply` sau khi kiểm target. Lệnh không tạo Auth user, không nhận mật khẩu, không reset dữ liệu và không nâng quyền/mở khóa/ghi đè hồ sơ có sẵn. Chạy lại hồ sơ OFFICER/ACTIVE trả ALREADY_PROVISIONED. Credential chỉ đọc sẽ không ghi được; quyền ghi cho thao tác local được quản lý riêng, không cấp qua Android/API. Emulator dùng `--mode emulator`, project `demo-monebank-test` và cả hai host loopback. Không chạy bootstrap cloud để tái tạo bài kiểm thử.
+Thêm `--apply` sau khi kiểm target. Lệnh không tạo Auth user, không nhận mật khẩu, không reset dữ liệu và không nâng quyền/mở khóa/ghi đè hồ sơ có sẵn. Chạy lại hồ sơ OFFICER/ACTIVE trả ALREADY_PROVISIONED. Credential chỉ đọc sẽ không ghi được. Quyền ghi cho thao tác local được quản lý riêng, không cấp qua Android/API. Emulator dùng `--mode emulator`, project `demo-monebank-test` và cả hai host loopback. Không chạy bootstrap cloud để tái tạo bài kiểm thử.
 
 ## Hồ sơ, mở khách hàng và tài khoản
 
-API nghiệp vụ nằm trong `/api/v1`: GET/PATCH me; GET accounts và accounts/{id}; NV có GET/POST officer/customers, PATCH officer/customers/{uid}, POST officer/customers/{uid}/accounts và GET officer/provisioning/{requestId}. KH chỉ đọc tài khoản của mình, chỉ sửa địa chỉ liên hệ; họ tên, SĐT, ngày sinh, giấy tờ và email khôi phục chỉ đọc. NV sửa địa chỉ cần lý do. Mọi PATCH hồ sơ bắt buộc version. POST provisioning và mở account bắt buộc requestId; khi timeout phải tra/tiếp tục cùng mã. Chi tiết ở [quy tắc nghiệp vụ](docs/business-rules.md).
+API nghiệp vụ nằm trong `/api/v1`: GET/PATCH me. GET accounts và accounts/{id}. NV có GET/POST officer/customers, PATCH officer/customers/{uid}, POST officer/customers/{uid}/accounts và GET officer/provisioning/{requestId}. KH chỉ đọc tài khoản của mình, chỉ sửa địa chỉ liên hệ. Họ tên, SĐT, ngày sinh, giấy tờ và email khôi phục chỉ đọc. NV sửa địa chỉ cần lý do. Mọi PATCH hồ sơ bắt buộc version. POST provisioning và mở account bắt buộc requestId. Khi timeout phải tra/tiếp tục cùng mã. Chi tiết ở [quy tắc nghiệp vụ](docs/business-rules.md).
 
-Thông tin định danh trong bản demo là dữ liệu giả lập, không xác minh căn cước với cơ sở dữ liệu dân cư. Form tạo KH có ngày sinh và số giấy tờ 12 chữ số; API hồ sơ trả số đã che. Home có lời chúc sinh nhật theo ngày Việt Nam khi mở app, ghi nhớ đã hiển thị theo UID/năm; không gửi SMS hoặc thông báo nền. Login tự ghi nhớ tên/SĐT sau lần đăng nhập thành công, Tài khoản khác và Hỗ trợ; không có đăng nhập sinh trắc học. Trang chủ KH, Đăng nhập và NV dùng nền tối; trang chức năng KH dùng nền xanh sáng với màu chữ/icon theo màn.
+Dữ liệu dùng trong các lượt kiểm thử là dữ liệu giả lập, không xác minh căn cước với cơ sở dữ liệu dân cư. Form tạo KH có ngày sinh và số giấy tờ 12 chữ số. API hồ sơ trả số đã che. Home có lời chúc sinh nhật theo ngày Việt Nam khi mở app, ghi nhớ đã hiển thị theo UID/năm. Không gửi SMS hoặc thông báo nền. Login tự ghi nhớ tên/SĐT sau lần đăng nhập thành công, Tài khoản khác và Hỗ trợ. Không có đăng nhập sinh trắc học. Trang chủ KH, Đăng nhập và NV dùng nền tối. Trang chức năng KH dùng nền xanh sáng với màu chữ/icon theo màn.
 
-App có hai bước thông tin KH → loại tài khoản → review/kết quả. Mật khẩu tạm nhập qua kênh demo bảo mật, không lưu DB/audit/log hoặc vùng phục hồi local. User Auth mới được backend tạo disabled, chỉ enable sau profile/account sẵn sàng; không thay session Firebase của NV. Mỗi account mới là 0 VND/KYC_PENDING; app không có ô sửa balance.
+App có hai bước thông tin KH → loại tài khoản → review/kết quả. Mật khẩu tạm nhập qua kênh bàn giao bảo mật, không lưu DB/audit/log hoặc vùng phục hồi local. User Auth mới được backend tạo disabled, chỉ enable sau profile/account sẵn sàng. Không thay session Firebase của NV. Mỗi account mới là 0 VND/KYC_PENDING. App không có ô sửa balance.
 
-Để tạo opening ledger fixture có kiểm soát, chỉ trên emulator demo-monebank-test, dùng cùng xác nhận target của seed với tùy chọn `--demo-account-id ACCOUNT_ID` (UID/email là KH sở hữu checking rỗng). Mặc định dry-run; `--apply` tạo cố định 1.000.000 VND và capital/entries đối ứng, chạy lại không cộng thêm. Lệnh từ chối cloud và không thay KYC/status.
+Để tạo opening ledger fixture có kiểm soát, chỉ trên emulator demo-monebank-test, dùng cùng xác nhận target của seed với tùy chọn `--demo-account-id ACCOUNT_ID` (UID/email là KH sở hữu checking rỗng). Mặc định dry-run. `--apply` tạo cố định 1.000.000 VND và capital/entries đối ứng, chạy lại không cộng thêm. Lệnh từ chối cloud và không thay KYC/status.
 
 ## Build Android
 
@@ -73,11 +73,11 @@ cd android
 .\gradlew.bat assembleDebug assembleDebugAndroidTest --console=plain
 ```
 
-Debug chỉ cho HTTP tới loopback và địa chỉ host của Android emulator; release chặn cleartext. Credential Admin chỉ đặt phía backend.
+Debug chỉ cho HTTP tới loopback và địa chỉ host của Android emulator. Release chặn cleartext. Credential Admin chỉ đặt phía backend.
 
-Debug mặc định gọi `http://10.0.2.2:8000`; dùng `-PmonebankApiUrl=https://HOST` khi build để chọn backend HTTPS khác. Release yêu cầu URL đó; thiếu cấu hình sẽ báo không kết nối được và không mở shell. Firebase config/ADC/env vẫn là file local được ignore.
+Debug mặc định gọi `http://10.0.2.2:8000`. Dùng `-PmonebankApiUrl=https://HOST` khi build để chọn backend HTTPS khác. Release yêu cầu URL đó. Thiếu cấu hình sẽ báo không kết nối được và không mở shell. Firebase config/ADC/env vẫn là file local được ignore.
 
-Phiên Firebase có thể được SDK lưu trên thiết bị, nhưng role/profile không lưu để cấp quyền offline. App kiểm lại `/me` khi vào shell, mở lại/foreground và khi token tới hạn. Lỗi mạng có Thử lại/Đăng xuất; 401 đóng phiên, 403 chặn shell. Logout xóa state/navigation và back stack; callback cũ bị bỏ theo generation và UID. Xoay lúc đăng nhập/tải hồ sơ giữ request trong ViewModel/repository.
+Phiên Firebase có thể được SDK lưu trên thiết bị, nhưng role/profile không lưu để cấp quyền offline. App buộc refresh token rồi đọc clientProfiles bằng SDK từ server khi vào shell, mở lại/foreground và khi token tới hạn. Lỗi mạng có Thử lại/Đăng xuất. 401 đóng phiên, 403 chặn shell. Logout xóa state/navigation và back stack. Callback cũ bị bỏ theo generation và UID. Xoay lúc đăng nhập/tải hồ sơ giữ request trong ViewModel/repository.
 
 ## Kiểm thử với emulator
 
@@ -100,6 +100,6 @@ Fixture chỉ chạy trên emulator có chủ ý, không seed/reset cloud. Prefi
 - [Quy tắc hồ sơ, provisioning và tài khoản](docs/business-rules.md).
 - [Kiểm thử hồ sơ và mở tài khoản](docs/test-results/banking.md).
 
-Sơ đồ nguồn ban đầu: [use case người que](docs/diagrams/use-cases.puml), [kiến trúc](docs/diagrams/architecture.mmd), [class](docs/diagrams/class-diagram.mmd), [ERD](docs/diagrams/database.mmd), [sequence](docs/diagrams/transfer-sequence.mmd). Các sơ đồ phân biệt phần hiện có và dự kiến; phải cập nhật theo source khi triển khai nghiệp vụ.
+Sơ đồ nguồn ban đầu: [use case người que](docs/diagrams/use-cases.puml), [kiến trúc](docs/diagrams/architecture.mmd), [class](docs/diagrams/class-diagram.mmd), [ERD](docs/diagrams/database.mmd), [sequence](docs/diagrams/transfer-sequence.mmd). Các sơ đồ phân biệt phần hiện có và dự kiến. Phải cập nhật theo source khi triển khai nghiệp vụ.
 
-Các tài liệu này hỗ trợ đọc source và viết phần phân tích/kiểm thử của báo cáo. Báo cáo chính, ảnh chức năng và video được hoàn thiện theo đề; tên test-results không phải mục nộp riêng do đề quy định. Những yêu cầu chưa đáp ứng phải được trình bày rõ, không suy từ test backend rằng toàn bộ app đã hoàn thành.
+Các tài liệu này hỗ trợ đọc source và viết phần phân tích/kiểm thử của báo cáo. Báo cáo chính, ảnh chức năng và video được hoàn thiện theo đề. Tên test-results không phải mục nộp riêng do đề quy định. Những yêu cầu chưa đáp ứng phải được trình bày rõ, không suy từ test backend rằng toàn bộ app đã hoàn thành.

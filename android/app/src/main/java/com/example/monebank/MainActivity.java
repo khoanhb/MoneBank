@@ -187,6 +187,7 @@ public final class MainActivity extends AppCompatActivity {
     protected void onPause() {
         foreground = false;
         binding.shell.setVisibility(View.GONE);
+        if (!isChangingConfigurations()) session.background();
         super.onPause();
     }
 
@@ -227,7 +228,7 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         String identity = state.profile.uid + ":" + state.profile.role;
-        if (!identity.equals(renderedIdentity)) {
+        if (!identity.equals(renderedIdentity) || nav.getCurrentDestination() == null) {
             renderedIdentity = identity;
             boolean officer = "OFFICER".equals(state.profile.role);
             binding.navigation.getMenu().clear();
@@ -237,9 +238,13 @@ public final class MainActivity extends AppCompatActivity {
             NavGraph graph = nav.getNavInflater().inflate(R.navigation.main_navigation);
             graph.setStartDestination(officer ? R.id.officerFragment : R.id.homeFragment);
             nav.setGraph(graph);
+            // An equivalent graph may be retained after its back stack was cleared.
+            if (nav.getCurrentDestination() == null)
+                nav.navigate(officer ? R.id.officerFragment : R.id.homeFragment);
             NavigationUI.setupWithNavController(binding.navigation, nav);
             binding.navigation.setOnItemSelectedListener(
                     item -> session.state().getValue().phase == AuthRepository.Phase.READY &&
+                            nav.getCurrentDestination() != null &&
                             ScreenNavigator.allowed(
                                     session.state().getValue().profile,
                                     item.getItemId()
@@ -259,7 +264,8 @@ public final class MainActivity extends AppCompatActivity {
                     }
             );
         }
-        if (!ScreenNavigator.allowed(state.profile, nav.getCurrentDestination().getId())) {
+        if (nav.getCurrentDestination() != null &&
+                !ScreenNavigator.allowed(state.profile, nav.getCurrentDestination().getId())) {
             nav.navigate(
                     "OFFICER".equals(state.profile.role) ? R.id.officerFragment :
                             R.id.homeFragment

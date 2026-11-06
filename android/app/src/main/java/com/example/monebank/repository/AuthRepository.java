@@ -14,11 +14,17 @@ import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthInvalidUserException;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.auth.FirebaseAuthException;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.FirebaseFirestoreException;
+import com.google.firebase.firestore.FirebaseFirestoreSettings;
+import com.google.firebase.firestore.MemoryCacheSettings;
+import com.google.firebase.firestore.Source;
 
 /**
  * Process-wide session. All mutations and Task callbacks run on the main thread.
  */
-public final class AuthRepository {
+public class AuthRepository {
     public enum Phase {SIGNED_OUT, SIGNING_IN, CHECKING, READY, RETRY, DENIED}
 
     public enum Problem {NONE, LOGIN, EXPIRED, PROFILE, NETWORK}
@@ -51,6 +57,7 @@ public final class AuthRepository {
 
     private final FirebaseAuth auth;
     private final ApiClient api;
+    private final FirebaseFirestore db;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final MutableLiveData<State> state = new MutableLiveData<>(
             new State(
@@ -67,11 +74,15 @@ public final class AuthRepository {
     public AuthRepository(FirebaseAuth auth, ApiClient api) {
         this.auth = auth;
         this.api = api;
+        db = FirebaseFirestore.getInstance(auth.getApp());
+        db.setFirestoreSettings(new FirebaseFirestoreSettings.Builder(db.getFirestoreSettings())
+                .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build()).build());
         auth.addAuthStateListener(
                 source -> {
                     FirebaseUser user = source.getCurrentUser();
                     if (expectedUid != null &&
                             (user == null || !expectedUid.equals(user.getUid()))) {
+                        clearOperations();
                         invalidate();
                         publish(Phase.SIGNED_OUT, Problem.EXPIRED, null);
                     }
@@ -116,7 +127,7 @@ public final class AuthRepository {
                     if (!current(ticket, uid))
                         return Tasks.forException(new ApiClient.Failure(401));
                     if (!token.isSuccessful()) {
-                        if (token.getException() instanceof FirebaseAuthInvalidUserException)
+                        if (invalidCredential(token.getException()))
                             expired();
                         return Tasks.forException(token.getException());
                     }
@@ -151,7 +162,7 @@ public final class AuthRepository {
                                                 ((ApiClient.Failure) error).code
                                         ) ||
                                                 "ROLE_NOT_GRANTED".equals(((ApiClient.Failure) error).code))) {
-                                    publish(Phase.DENIED, Problem.PROFILE, null);
+                                    deny();
                                 }
                                 return result.isSuccessful() ? Tasks.forResult(result.getResult()) :
                                         Tasks.forException(
@@ -248,6 +259,18 @@ public final class AuthRepository {
         publish(Phase.SIGNED_OUT, Problem.NONE, null);
     }
 
+    public void background() {
+        Phase phase = state.getValue().phase;
+        if (phase == Phase.SIGNED_OUT) return;
+        if (phase == Phase.SIGNING_IN) {
+            signOut();
+            return;
+        }
+        invalidate();
+        // No request started before background may restore permission on return.
+        publish(Phase.RETRY, Problem.NONE, null);
+    }
+
     private long invalidate() {
         generation++;
         expectedUid = null;
@@ -270,11 +293,12 @@ public final class AuthRepository {
         String uid = user.getUid();
         expectedUid = uid;
         publish(Phase.CHECKING, Problem.NONE, null);
-        user.getIdToken(false).addOnCompleteListener(
+        // Refresh checks the refresh credential. It does not renew auth_time/recent-login.
+        user.getIdToken(true).addOnCompleteListener(
                 tokenTask -> {
                     if (!current(ticket, uid)) return;
                     if (!tokenTask.isSuccessful() || tokenTask.getResult().getToken() == null) {
-                        if (tokenTask.getException() instanceof FirebaseAuthInvalidUserException)
+                        if (invalidCredential(tokenTask.getException()))
                             expired();
                         else publish(Phase.RETRY, Problem.NETWORK, null);
                         return;
@@ -284,25 +308,24 @@ public final class AuthRepository {
                         expired();
                         return;
                     }
-                    api.me(tokenTask.getResult().getToken()).addOnCompleteListener(
+                    loadSessionProfile(user).addOnCompleteListener(
                             profileTask -> {
                                 if (!current(ticket, uid)) return;
                                 if (!profileTask.isSuccessful()) {
                                     Exception error = profileTask.getException();
-                                    int code = error instanceof ApiClient.Failure ?
-                                            ((ApiClient.Failure) error).status : 0;
-                                    if (code == 401) expired();
-                                    else if (code == 403) publish(
-                                            Phase.DENIED,
-                                            Problem.PROFILE,
-                                            null
-                                    );
+                                    FirebaseFirestoreException.Code code =
+                                            error instanceof FirebaseFirestoreException ?
+                                                    ((FirebaseFirestoreException) error).getCode() : null;
+                                    if (code == FirebaseFirestoreException.Code.UNAUTHENTICATED ||
+                                            invalidCredential(error)) expired();
+                                    else if (code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                                            error instanceof IllegalArgumentException) deny();
                                     else publish(Phase.RETRY, Problem.NETWORK, null);
                                     return;
                                 }
                                 UserProfile profile = profileTask.getResult();
                                 if (profile == null || !uid.equals(profile.uid)) {
-                                    publish(Phase.DENIED, Problem.PROFILE, null);
+                                    deny();
                                     return;
                                 }
                                 if (expiresAt <= System.currentTimeMillis()) {
@@ -318,6 +341,26 @@ public final class AuthRepository {
                     );
                 }
         );
+    }
+
+    public Task<UserProfile> loadSessionProfile(FirebaseUser user) {
+        return db.collection("clientProfiles").document(user.getUid()).get(Source.SERVER)
+                .continueWith(task -> {
+                    if (!task.isSuccessful()) throw task.getException();
+                    return UserProfile.fromServer(task.getResult());
+                });
+    }
+
+    private static boolean invalidCredential(Exception error) {
+        if (error instanceof FirebaseAuthInvalidUserException) return true;
+        if (!(error instanceof FirebaseAuthException)) return false;
+        String code = ((FirebaseAuthException) error).getErrorCode();
+        return "ERROR_USER_TOKEN_EXPIRED".equals(code) || "ERROR_INVALID_USER_TOKEN".equals(code);
+    }
+
+    private void deny() {
+        invalidate();
+        publish(Phase.DENIED, Problem.PROFILE, null);
     }
 
     private void expired() {
