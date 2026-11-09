@@ -154,6 +154,8 @@ public final class HomeFragment extends Fragment {
                                 }
                         );
                     } else {
+                        binding.tvBirthday.setText("");
+                        binding.tvBirthday.setVisibility(View.GONE);
                         binding.tvContent.setText("");
                         binding.tvGreeting.setText(R.string.home_greeting_fallback);
                     }

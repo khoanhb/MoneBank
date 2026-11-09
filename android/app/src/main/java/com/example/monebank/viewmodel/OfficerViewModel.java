@@ -21,6 +21,7 @@ public final class OfficerViewModel extends AndroidViewModel {
     public final MutableLiveData<Boolean> busy = new MutableLiveData<>(false);
     public final MutableLiveData<Boolean> failed = new MutableLiveData<>(false);
     public final MutableLiveData<String> errorCode = new MutableLiveData<>("");
+    private long request;
     private final SavedStateHandle saved;
     private final SharedPreferences recovery;
     public JSONObject selected;
@@ -42,6 +43,8 @@ public final class OfficerViewModel extends AndroidViewModel {
 
     public void bind(String uid) {
         if (!uid.equals(saved.get("owner"))) {
+            request++;
+            busy.setValue(false);
             saved.set("owner", uid);
             saved.remove("requestId");
             saved.remove("payload");
@@ -152,23 +155,34 @@ public final class OfficerViewModel extends AndroidViewModel {
             MutableLiveData<JSONObject> destination
     ) {
         if (Boolean.TRUE.equals(busy.getValue())) return;
+        com.example.monebank.repository.AuthRepository session =
+                com.example.monebank.repository.AuthRepository.getInstance();
+        long generation = session.bankGeneration();
+        long ticket = ++request;
+        String owner = saved.get("owner");
         busy.setValue(true);
         failed.setValue(false);
         errorCode.setValue("");
         new BankRepository().call(method, path, body).addOnCompleteListener(
                 task -> {
+                    if (ticket != request) return;
+                    if (!java.util.Objects.equals(owner, saved.get("owner")) ||
+                            !session.bankCurrent(generation)) {
+                        busy.setValue(false);
+                        return;
+                    }
                     busy.setValue(false);
                     if (task.isSuccessful()) {
+                        if ("PATCH".equals(method)) {
+                            selected = task.getResult();
+                            saved.set("selected", selected.toString());
+                        }
                         destination.setValue(task.getResult());
                         if ("DONE".equals(task.getResult().optString("state")) ||
                                 "EMAIL_CONFLICT".equals(
                                         task.getResult().optString("state")
                                 ))
                             recovery.edit().remove((String) saved.get("owner")).apply();
-                        if ("PATCH".equals(method)) {
-                            selected = task.getResult();
-                            saved.set("selected", selected.toString());
-                        }
                     } else {
                         Exception error = task.getException();
                         if (error instanceof ApiClient.Failure) {

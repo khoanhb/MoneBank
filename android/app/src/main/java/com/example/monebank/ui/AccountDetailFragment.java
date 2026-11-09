@@ -59,8 +59,9 @@ public final class AccountDetailFragment extends Fragment {
                             "CHECKING".equals(type) ? View.GONE : View.VISIBLE
                     );
                     binding.tvProduct.setText(
-                            "SAVING".equals(type) ? R.string.saving_unfunded :
-                                    R.string.loan_undisbursed
+                            data.optJSONObject("product") == null ? R.string.product_unavailable :
+                                    "SAVING".equals(type) ? R.string.saving_unfunded :
+                                            R.string.loan_undisbursed
                     );
                 }
         );
@@ -92,7 +93,21 @@ public final class AccountDetailFragment extends Fragment {
                     }
                 }
         );
-        if (model.data.getValue() == null) model.load(id);
+        new ViewModelProvider(requireActivity()).get(
+                com.example.monebank.viewmodel.SessionViewModel.class
+        ).state().observe(getViewLifecycleOwner(), state -> {
+            boolean allowed = state.phase ==
+                    com.example.monebank.repository.AuthRepository.Phase.READY;
+            binding.getRoot().setVisibility(allowed ? View.VISIBLE : View.GONE);
+            if (allowed) model.load(id);
+            else {
+                binding.tvNumber.setText("");
+                binding.tvAmount.setText("");
+                binding.balanceCard.setVisibility(View.GONE);
+                binding.infoCard.setVisibility(View.GONE);
+                binding.productCard.setVisibility(View.GONE);
+            }
+        });
     }
 
     @Override

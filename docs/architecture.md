@@ -1,6 +1,6 @@
 # Kiến trúc MoneBank
 
-MoneBank dùng Android Java/XML/ViewBinding, package `com.example.monebank`, Firebase Authentication và Firestore. Luồng ứng dụng hiện tại vẫn là LoginActivity → forced token refresh → clientProfiles SDK server-read → MainActivity, với navigation guard theo vai trò. Hồ sơ/account/provisioning đang đọc qua API. SDK Firestore và Firebase AI Logic đã được thêm làm nền cho chuyển đổi. Phiên đã nối SDK và ba view hồ sơ kiểm thử đã có trên cloud. Các màn nghiệp vụ khác còn dùng API.
+MoneBank dùng Android Java/XML/ViewBinding, package `com.example.monebank`, Firebase Authentication và Firestore. Luồng ứng dụng hiện tại vẫn là LoginActivity → forced token refresh → clientProfiles SDK server-read → MainActivity, với navigation guard theo vai trò. Home, chi tiết account và hồ sơ đọc qua BankRepository bằng Firestore SDK Source.SERVER. NV tìm/tạo/sửa KH, mở account và tra provisioning vẫn dùng API Admin. SDK Firestore và Firebase AI Logic đã được thêm làm nền cho chuyển đổi. Phiên đã nối SDK và ba view hồ sơ kiểm thử đã có trên cloud. Luồng chuyển tiền/lịch sử đang dở vẫn còn caller API.
 
 Thiết kế đích: View → ViewModel → Repository → Auth/Firestore SDK cho phiên và dữ liệu đọc an toàn, AI Logic Java cho hỏi đáp. API giữ lệnh quản trị/định danh, tiền, TOTP/KYC, VNPay/DemoBank và routing có secret. SDK không ghi số dư và không thay kiểm quyền của backend Admin.
 
@@ -22,7 +22,7 @@ Thiết kế đích: View → ViewModel → Repository → Auth/Firestore SDK ch
 | `backend/services/` | customer_service: whitelist/audit/provisioning. Account_service: reservation/account nguyên tử. Transaction_service: draft/confirm/history còn dở, chưa nghiệm thu tiền đầu cuối |
 | `backend/schemas.py` | Pydantic response phiên và request hồ sơ/mở tài khoản, extra=forbid. Không echo input nhạy cảm khi lỗi validation |
 
-Router health/users/officers/banking gắn dependency principal/officer trước khi gọi service. BankRepository dùng cùng AuthRepository cho token và generation/UID guard. Chỉ refresh một lần khi API nghiệp vụ trả 401. Account/Profile/OfficerViewModel giữ state và request ngoài View. OfficerViewModel giữ requestId/payload không mật khẩu trong state và vùng lưu riêng theo UID để khôi phục cấu hình/process. Sau mở lại phải kiểm server trước khi tiếp tục. Fragment không tự tạo Firebase user.
+Router health/users/officers/banking gắn dependency principal/officer trước khi gọi service. BankRepository dùng FirebaseApp của AuthRepository để SDK và API cùng principal. SDK chỉ đọc server với owner query, kiểm metadata, whitelist profile, kiểu integer và owner account. Generation/UID guard loại callback cũ, kể cả background rồi đăng nhập lại cùng UID. Account/ProfileViewModel xóa dữ liệu khi phiên đổi trạng thái và gỡ observer khi bị hủy. PATCH địa chỉ giữ version/audit, sau thành công đọc lại view bằng SDK. Conflict yêu cầu tải lại trước khi sửa tiếp. Chỉ refresh một lần khi API nghiệp vụ trả 401. Account/Profile/OfficerViewModel giữ state và request ngoài View. OfficerViewModel giữ requestId/payload không mật khẩu trong state và vùng lưu riêng theo UID để khôi phục cấu hình/process. Sau mở lại phải kiểm server trước khi tiếp tục. Fragment không tự tạo Firebase user.
 
 ```mermaid
 flowchart LR
@@ -31,8 +31,8 @@ flowchart LR
     Router --> Verify[Kiểm token và trạng thái Auth]
     Verify --> DB[Firestore users/uid]
     DB --> Role[ACTIVE và CUSTOMER hoặc OFFICER]
-    Client -.-> Rules[Thiết kế đọc mobile SDK: ACTIVE và owner]
-    Rules -.-> Views[clientProfiles / accounts / history]
+    Client --> Rules[Mobile SDK: ACTIVE và owner]
+    Rules --> Views[clientProfiles / accounts]
 ```
 
 ## Xác thực và dữ liệu

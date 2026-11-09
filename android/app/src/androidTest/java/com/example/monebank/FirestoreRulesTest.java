@@ -77,12 +77,13 @@ public class FirestoreRulesTest {
                 "rules-" + UUID.randomUUID()
         );
         auth = FirebaseAuth.getInstance(app);
-        auth.useEmulator("10.0.2.2", 9099);
+        String host = arguments().getString("sdkEmulatorHost", "10.0.2.2");
+        auth.useEmulator(host, 9099);
         db = FirebaseFirestore.getInstance(app);
         db.setFirestoreSettings(new FirebaseFirestoreSettings.Builder()
                 .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
                 .build());
-        db.useEmulator("10.0.2.2", 8080);
+        db.useEmulator(host, 8080);
     }
 
     @Before

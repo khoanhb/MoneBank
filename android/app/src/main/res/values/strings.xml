@@ -167,4 +167,6 @@ Loại giấy tờ: %3$s
 Số giấy tờ: %4$s</string>
     <string name="profile_readonly_help">Bạn có thể cập nhật địa chỉ liên hệ. Để thay đổi họ tên, số điện thoại đăng nhập, ngày sinh, giấy tờ hoặc email khôi phục, hãy nhờ nhân viên MoneBank đối chiếu hồ sơ.</string>
     <string name="connection_failed">Không kết nối được. Vui lòng thử lại.</string>
+    <string name="profile_self_conflict">Hồ sơ đã thay đổi. Nhấn Tải lại để lấy phiên bản mới trước khi sửa.</string>
+    <string name="product_unavailable">Chưa tải được thông tin hợp đồng. Không dùng số dư này làm tiền khả dụng.</string>
 </resources>

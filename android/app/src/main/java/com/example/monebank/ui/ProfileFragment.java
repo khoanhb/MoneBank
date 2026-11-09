@@ -53,7 +53,17 @@ public final class ProfileFragment extends Fragment {
         profile.data.observe(
                 getViewLifecycleOwner(),
                 data -> {
-                    if (data == null) return;
+                    if (data == null) {
+                        binding.tvName.setText(R.string.profile_heading);
+                        binding.tvUid.setText("");
+                        binding.tvKyc.setText("");
+                        binding.editName.setText("");
+                        binding.editPhone.setText("");
+                        binding.tvIdentityDetails.setText("");
+                        binding.editAddress.setText("");
+                        binding.tvResult.setText("");
+                        return;
+                    }
                     binding.tvName.setText(
                             data.optString("displayName").isEmpty() ?
                                     getString(R.string.profile_heading) : data.optString(
@@ -107,6 +117,10 @@ public final class ProfileFragment extends Fragment {
                     if (failed) binding.tvResult.setText(R.string.profile_load_failed);
                 }
         );
+        profile.errorCode.observe(getViewLifecycleOwner(), code -> {
+            if ("PROFILE_VERSION_CONFLICT".equals(code))
+                binding.tvResult.setText(R.string.profile_self_conflict);
+        });
         SessionViewModel session = new ViewModelProvider(requireActivity()).get(SessionViewModel.class);
         session.state().observe(
                 getViewLifecycleOwner(),

@@ -371,6 +371,26 @@ public class BankingFlowTest {
                 main(() -> repository.signIn(selected.optString("phone"), selected.optString("password")));
                 waitPhase(AuthRepository.Phase.READY);
                 assertCloudResumeUid(selected.getString("uid"));
+                if (enabled("m2CloudReads")) {
+                    com.example.monebank.repository.BankRepository bank =
+                            new com.example.monebank.repository.BankRepository(repository);
+                    AtomicReference<Task<JSONObject>> task = new AtomicReference<>();
+                    main(() -> task.set(bank.loadProfile()));
+                    JSONObject profile = Tasks.await(task.get(), 20, TimeUnit.SECONDS);
+                    assertEquals(selected.getString("uid"), profile.getString("uid"));
+                    assertFalse(profile.has("identityNumber"));
+                    main(() -> task.set(bank.loadAccounts(null)));
+                    org.json.JSONArray accounts = Tasks.await(task.get(), 20, TimeUnit.SECONDS)
+                            .getJSONArray("accounts");
+                    if (!"officer".equals(alias)) assertTrue(accounts.length() > 0);
+                    for (int i = 0; i < accounts.length(); i++) {
+                        JSONObject account = accounts.getJSONObject(i);
+                        assertEquals(selected.getString("uid"), account.getString("ownerUid"));
+                        main(() -> task.set(bank.loadAccounts(account.optString("id"))));
+                        assertEquals(account.toString(), Tasks.await(task.get(), 20, TimeUnit.SECONDS)
+                                .toString());
+                    }
+                }
                 assertEquals("officer".equals(alias) ? "OFFICER" : "CUSTOMER", snapshot().profile.role);
                 main(() -> repository.signOut());
                 waitPhase(AuthRepository.Phase.SIGNED_OUT);
@@ -630,8 +650,10 @@ public class BankingFlowTest {
             waitText(R.id.tvResult, text(R.string.profile_saved));
             onView(withId(R.id.editAddress)).perform(
                     scrollTo(),
+                    click(),
                     replaceText("Địa chỉ liên hệ mới")
             );
+            capture("foundation-profile-ime");
             onView(withId(R.id.btnSave)).perform(scrollTo(), click());
             waitText(R.id.tvResult, text(R.string.profile_saved));
             assertEquals(
@@ -651,6 +673,123 @@ public class BankingFlowTest {
             waitPhase(AuthRepository.Phase.READY);
             assertEquals(3, bank("GET", "/accounts", null).getJSONArray("accounts").length());
         }
+    }
+
+    @Test
+    public void profileImeCanSaveAndReloadServerView() throws Exception {
+        assumeTrue(enabled("m2Emulator"));
+        sessionSetup(new ApiClient(emulatorBackend()));
+        try (ActivityScenario<LoginActivity> screen = ActivityScenario.launch(LoginActivity.class)) {
+            uiLogin("customer", "emulator-only-fixture-123!");
+            waitPhase(AuthRepository.Phase.READY);
+            onView(withId(R.id.profileFragment)).perform(click());
+            waitText(R.id.tvResult, text(R.string.profile_saved));
+            String address = "Emulator contact " + UUID.randomUUID().toString().substring(0, 8);
+            onView(withId(R.id.editAddress)).perform(scrollTo(), click(), replaceText(address));
+            main(() -> {
+                for (android.app.Activity activity : androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+                        .getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)) {
+                    android.view.inputmethod.InputMethodManager keyboard =
+                            (android.view.inputmethod.InputMethodManager) activity.getSystemService(
+                                    Context.INPUT_METHOD_SERVICE);
+                    keyboard.showSoftInput(activity.findViewById(R.id.editAddress),
+                            android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                }
+            });
+            until(() -> {
+                AtomicReference<Boolean> visible = new AtomicReference<>(false);
+                main(() -> {
+                    for (android.app.Activity activity : androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+                            .getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)) {
+                        androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat
+                                .getRootWindowInsets(activity.getWindow().getDecorView());
+                        visible.set(insets != null && insets.isVisible(
+                                androidx.core.view.WindowInsetsCompat.Type.ime()));
+                    }
+                });
+                return visible.get();
+            });
+            capture("profile-ime-visible");
+            onView(withId(R.id.btnSave)).perform(scrollTo(), click());
+            waitText(R.id.tvResult, text(R.string.profile_saved));
+            onView(withId(R.id.editAddress)).perform(closeSoftKeyboard());
+            onView(withId(R.id.btnRefresh)).perform(scrollTo(), click());
+            waitText(R.id.tvResult, text(R.string.profile_saved));
+            onView(withId(R.id.editAddress)).check(matches(withText(address)));
+            AtomicReference<Task<JSONObject>> read = new AtomicReference<>();
+            main(() -> read.set(new com.example.monebank.repository.BankRepository(repository)
+                    .loadProfile()));
+            assertEquals(address, Tasks.await(read.get(), 20, TimeUnit.SECONDS)
+                    .getString("contactAddress"));
+            uiLogout();
+        }
+    }
+
+    @Test
+    public void businessSdkReadsAndGenerationGuard() throws Exception {
+        assumeTrue(enabled("m2Emulator"));
+        sessionSetup(new ApiClient(emulatorBackend()) {
+            @Override
+            public Task<JSONObject> request(String token, String method, String path, JSONObject body) {
+                if ("GET".equals(method) && (path.equals("/api/v1/me") ||
+                        path.startsWith("/api/v1/accounts")))
+                    throw new AssertionError("Business reads must use Firestore SDK");
+                return super.request(token, method, path, body);
+            }
+        });
+        signIn("customer");
+        waitPhase(AuthRepository.Phase.READY);
+        com.example.monebank.repository.BankRepository bank =
+                new com.example.monebank.repository.BankRepository(repository);
+        AtomicReference<Task<JSONObject>> read = new AtomicReference<>();
+        main(() -> read.set(bank.loadProfile()));
+        JSONObject profile = Tasks.await(read.get(), 20, TimeUnit.SECONDS);
+        assertEquals("test-customer", profile.getString("uid"));
+        assertFalse(profile.has("identityNumber"));
+        main(() -> read.set(bank.loadAccounts(null)));
+        org.json.JSONArray accounts = Tasks.await(read.get(), 20, TimeUnit.SECONDS)
+                .getJSONArray("accounts");
+        assertTrue(accounts.length() >= 3);
+        java.util.Set<String> types = new java.util.HashSet<>();
+        for (int i = 0; i < accounts.length(); i++) {
+            JSONObject account = accounts.getJSONObject(i);
+            types.add(account.getString("type"));
+            assertEquals("test-customer", account.getString("ownerUid"));
+            assertEquals(0, account.getLong("balanceVnd"));
+            assertEquals("KYC_PENDING", account.getString("status"));
+            if (!"CHECKING".equals(account.getString("type")))
+                assertTrue(account.isNull("availableVnd"));
+            main(() -> read.set(bank.loadAccounts(account.optString("id"))));
+            assertEquals(account.toString(), Tasks.await(read.get(), 20, TimeUnit.SECONDS).toString());
+        }
+        assertEquals(3, types.size());
+        main(() -> read.set(bank.loadAccounts("sdk-other")));
+        until(() -> read.get().isComplete());
+        assertFalse(read.get().isSuccessful());
+
+        com.example.monebank.viewmodel.AccountViewModel[] model = new
+                com.example.monebank.viewmodel.AccountViewModel[1];
+        androidx.lifecycle.ViewModelStore store = new androidx.lifecycle.ViewModelStore();
+        main(() -> {
+            model[0] = new androidx.lifecycle.ViewModelProvider(
+                    () -> store, new androidx.lifecycle.ViewModelProvider.NewInstanceFactory()
+            ).get(com.example.monebank.viewmodel.AccountViewModel.class);
+            model[0].load(null);
+        });
+        until(() -> model[0].data.getValue() != null);
+        TaskCompletionSource<JSONObject> delayed = new TaskCompletionSource<>();
+        main(() -> read.set(repository.readBank(db -> delayed.getTask())));
+        main(() -> repository.background());
+        assertNull(model[0].data.getValue());
+        main(() -> repository.resume());
+        waitPhase(AuthRepository.Phase.READY);
+        main(() -> delayed.setResult(new JSONObject()));
+        until(() -> read.get().isComplete());
+        assertFalse(read.get().isSuccessful());
+        main(() -> repository.signOut());
+        main(() -> read.set(bank.loadProfile()));
+        assertFalse(read.get().isSuccessful());
+        main(store::clear);
     }
 
     @Test
@@ -1524,7 +1663,29 @@ public class BankingFlowTest {
         main(() -> repository.signIn(phoneFor(label), "emulator-only-fixture-123!"));
     }
 
-    private void uiLogin(String label, String password) {
+    private void uiLogin(String label, String password) throws Exception {
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+        AtomicReference<String> focusState = new AtomicReference<>("no resumed activity");
+        try {
+            until(() -> {
+                AtomicReference<Boolean> focused = new AtomicReference<>(false);
+                main(() -> {
+                    for (android.app.Activity activity : androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+                            .getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)) {
+                        focusState.set(activity.getClass().getSimpleName() + ":window=" +
+                                activity.hasWindowFocus() + ":decor=" +
+                                activity.getWindow().getDecorView().hasWindowFocus() + ":finishing=" +
+                                activity.isFinishing());
+                        if (activity instanceof LoginActivity &&
+                                activity.getWindow().getDecorView().hasWindowFocus()) focused.set(true);
+                    }
+                });
+                return focused.get();
+            });
+        } catch (AssertionError error) {
+            capture("login-focus-timeout");
+            throw new AssertionError("Login focus unavailable: " + focusState.get(), error);
+        }
         main(
                 () -> {
                     for (android.app.Activity activity : androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry

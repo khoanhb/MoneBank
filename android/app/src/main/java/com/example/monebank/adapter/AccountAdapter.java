@@ -18,7 +18,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Presentation of the account fields returned by the existing API.
+ * Presentation of the account fields returned by the verified repository.
  */
 public final class AccountAdapter {
     private AccountAdapter() {

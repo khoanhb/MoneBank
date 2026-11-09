@@ -1,6 +1,6 @@
 # Hồ sơ khách hàng và tài khoản
 
-Firebase identity dùng để đăng nhập. Users/uid là hồ sơ nghiệp vụ. Mỗi KH có nhiều accounts. UID lấy từ token đã verify. Rules trong source đã kiểm đọc profile/account/history theo owner trên emulator. Users thô và mọi mobile write vẫn bị chặn. Rules này đã triển khai cloud. Phiên đọc clientProfiles qua SDK sau forced token refresh, các màn nghiệp vụ khác còn đọc API. Quyền và trạng thái của lệnh API tiếp tục được backend kiểm mỗi request. Admin SDK bỏ qua Rules nên không được dựa vào quyền client.
+Firebase identity dùng để đăng nhập. Users/uid là hồ sơ nghiệp vụ. Mỗi KH có nhiều accounts. UID lấy từ token đã verify. Rules trong source đã kiểm đọc profile/account/history theo owner trên emulator. Users thô và mọi mobile write vẫn bị chặn. Rules này đã triển khai cloud. Phiên đọc clientProfiles qua SDK sau forced token refresh. Home, chi tiết tài khoản và hồ sơ đọc SDK Source.SERVER qua BankRepository với owner/generation guard. API reads cũ còn giữ cho caller chưa chuyển đổi. Lệnh sửa hồ sơ và nghiệp vụ NV vẫn qua API. Quyền và trạng thái của lệnh API tiếp tục được backend kiểm mỗi request. Admin SDK bỏ qua Rules nên không được dựa vào quyền client.
 
 ## Hồ sơ
 
@@ -8,7 +8,7 @@ Firebase identity dùng để đăng nhập. Users/uid là hồ sơ nghiệp v�
 
 SĐT nội địa và +84 được chuẩn hóa thành cùng định danh. `loginPhones` dùng document ID HMAC-SHA256 với khóa server và transaction để giữ duy nhất. Đây là chỉ mục tra cứu, không thay thuật toán băm mật khẩu của Firebase và không chứng minh sở hữu thuê bao. Dữ liệu giấy tờ trong đồ án là giả lập. Kiểm 12 chữ số không chứng minh căn cước thật. Hồ sơ trả số giấy tờ đã che, không trả số đầy đủ qua API profile/search.
 
-NV tìm chính xác email hoặc điện thoại, tối đa 20 kết quả. Với hồ sơ phiên cũ chưa có field email, backend tra đúng email qua Admin Auth rồi kiểm profile CUSTOMER/ACTIVE. Không scan hoặc tự ghi đè hồ sơ. Thay đổi hồ sơ chưa lưu phải lưu có lý do trước khi sang bước mở tài khoản. `PATCH /api/v1/officer/customers/{uid}` dùng cùng whitelist, thêm reason dài 5–250 ký tự. Cập nhật profile/version và audit cùng Firestore transaction. Audit ghi actorUid, action, targetId, changedFields, reason và thời gian server. Không copy toàn bộ request hay lưu mật khẩu/ảnh/token.
+NV tìm chính xác email hoặc điện thoại, tối đa 20 kết quả. Với hồ sơ phiên cũ chưa có field email, backend tra đúng email qua Admin Auth rồi kiểm profile CUSTOMER/ACTIVE. Không scan hoặc tự ghi đè hồ sơ. Thay đổi hồ sơ chưa lưu phải lưu có lý do trước khi sang bước mở tài khoản. `PATCH /api/v1/officer/customers/{uid}` dùng cùng whitelist, thêm reason dài 5–250 ký tự. Cập nhật profile/version, clientProfiles whitelist và audit cùng Firestore transaction. Audit ghi actorUid, action, targetId, changedFields, reason và thời gian server. Không copy toàn bộ request hay lưu mật khẩu/ảnh/token.
 
 ## Provisioning có thể tiếp tục
 

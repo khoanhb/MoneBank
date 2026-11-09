@@ -94,6 +94,26 @@ public class AuthRepository {
         return state;
     }
 
+    public long bankGeneration() {
+        return generation;
+    }
+
+    public boolean bankCurrent(long ticket) {
+        State value = state.getValue();
+        return value.phase == Phase.READY && value.profile != null &&
+                current(ticket, value.profile.uid);
+    }
+
+    public <T> Task<T> readBank(java.util.function.Function<FirebaseFirestore, Task<T>> read) {
+        long ticket = generation;
+        if (!bankCurrent(ticket)) return Tasks.forException(new ApiClient.Failure(401));
+        return read.apply(db).continueWithTask(result -> {
+            if (!bankCurrent(ticket)) return Tasks.forException(new ApiClient.Failure(401));
+            return result.isSuccessful() ? Tasks.forResult(result.getResult()) :
+                    Tasks.forException(result.getException());
+        });
+    }
+
     public Task<org.json.JSONObject> bank(String method, String path, org.json.JSONObject body) {
         return bank(method, path, body, null);
     }

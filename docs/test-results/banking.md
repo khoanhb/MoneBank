@@ -88,3 +88,22 @@ Build assembleDebug/assembleDebugAndroidTest/lintDebug đạt. Lint0 lỗi và57
 Các kết quả trên là kiểm chức năng của bản giao diện tại ngày ghi nhận, không thay nghiệm thu UI đầy đủ. Backend/repository/ViewModel/model và source chức năng đang dở được giữ nguyên trong đợt chỉnh giao diện. Không thay credential hoặc seed/reset cloud.
 
 Đã xem ảnh View runtime ở360dp/font1,0 trước chia khung và khoảng411dp/font1,0 sau chia khung trên Pixel_7 API33. Chưa xác nhận đầy đủ font1,3/1,5,600dp, mọi trạng thái, IME/insets và TalkBack của bản cuối. Các mục này cần kiểm thủ công. Kết quả build/test không được coi là toàn bộ UI đã nghiệm thu. Lượt đầu dựng lại môi trường thử gặp lỗi Auth emulator chưa sẵn cổng9099. Sau khi dịch vụ sẵn đã chạy lại backend59/59, không sửa code nghiệp vụ để vượt lỗi.
+
+
+## Đọc hồ sơ và tài khoản bằng Firestore SDK: 07/11/2026
+
+Home, chi tiết tài khoản và hồ sơ dùng BankRepository với Source.SERVER, cùng FirebaseApp và principal của phiên. Query account ràng buộc ownerUid. Model kiểm metadata, owner, kiểu và giới hạn số tiền integer. ViewModel bỏ dữ liệu khi phiên đổi trạng thái và loại callback cũ theo request/generation. Sửa địa chỉ vẫn qua API với version/audit, sau thành công tải lại clientProfiles từ server. Lỗi version có hướng dẫn tải lại. NV tìm/tạo/sửa KH, mở account và tra request vẫn dùng API Admin hiện có. API reads cũ còn giữ cho caller chuyển tiền đang hoàn thiện.
+
+Backend Auth/Firestore emulator:30/30 ca provisioning/account được chọn đạt trong34,53giây, gồm duplicate/concurrent, retry năm ranh giới, unique phone/account number, whitelist/version/reason/audit, phân quyền NV và cách ly hai KH. Không chạy lại phần tiền hoặc provider không bị ảnh hưởng.
+
+Android API37 với Firebase cloud thật: ca đọc SDK của ba tài khoản được chỉ định đạt1/1 trong14,762giây. Đúng UID/role, forced refresh và server-read khi foreground, profile12field không có giấy tờ thô. Danh sách và từng account đọc qua repository mới, đúng owner, phiên Firebase mặc định trước/sau giữ nguyên. Không tạo/reset identity, apply migration, deploy Rules hoặc sửa số dư/KYC cloud trong lượt kiểm này.
+
+Build app/test và lint đạt. Lint0lỗi/9cảnh báo nền. Sơ đồ class đã render sau cập nhật trách nhiệm SDK. API37/Auth+Firestore emulator đạt7/7 trong71,164giây, gồm luồng NV tạo/sửa KH và mở ba account, KH xem Home/detail/profile và lưu/tải lại địa chỉ, khôi phục cùng provisioning request sau mất response, guard SDK/generation, owner query, role/status, mobile write deny và offline/cache/UID. Sau đó luồng NV/KH trên test APK bổ sung click ô địa chỉ đạt1/1 trong50,088giây. Đây là kiểm lại cùng luồng, không cộng thành ca nghiệp vụ mới.
+
+Đã xem ảnh View runtime của Home/account detail/profile và kết quả provisioning trên API37 ở font mặc định. Palette theo role/destination giữ nguyên, trạng thái0/KYC_PENDING và chưa cấp vốn/hợp đồng hiển thị đúng. Chưa nhận đã kiểm đầy đủ font lớn, TalkBack, máy thật hoặc toàn dải API26–37. SDK cloud độc lập UI không thay nghiệm thu đầy đủ giao diện.
+
+
+Hồi quy API33 trên cùng app source: SDK/generation, hồ sơ lưu/tải lại với IME thực sự hiển thị và xoay màn hình/chặn phiên cũ đạt trong lượt160,766giây. Ca UI NV/KH của lượt đó dừng ở login vì thiếu window focus trước thao tác đưa cửa sổ ra trước. Đã chạy riêng lại đúng ca này, đạt1/1 trong115,915giây. Tổng bốn ca được chọn đã có kết quả đạt, không coi lượt đầu là4/4. Cấu hình bật bàn phím mềm khi có bàn phím cứng được trả về giá trị cũ bằng finally. Ảnh View có IME/insets đã được xem thủ công, không dùng assertion màu hoặc ma trận screenshot.
+
+
+IME API37: ca profileImeCanSaveAndReloadServerView đạt1/1 trong29,142giây. Test xác nhận WindowInsets báo IME đang hiện trước thao tác lưu, tiếp tục scroll đến nút lưu, tải lại và so địa chỉ với view đọc bằng SDK server. Đã xem ảnh View/insets, không suy việc focus ô nhập là IME đã mở. Thiết lập bàn phím thử nghiệm đã được trả lại. Không dùng kết quả này để nhận đã kiểm mọi kích thước/font hoặc bàn phím của máy thật.
