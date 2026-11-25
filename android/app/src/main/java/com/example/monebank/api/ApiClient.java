@@ -88,7 +88,8 @@ public class ApiClient {
                                 int count;
                                 while ((count = input.read(buffer)) != -1) {
                                     output.write(buffer, 0, count);
-                                    if (output.size() > 262144) throw new Failure(502);
+                                    int maxBytes = path.startsWith("/api/v1/kyc/cases/") ? 2_797_228 : 262_144;
+                                    if (output.size() > maxBytes) throw new Failure(502);
                                 }
                                 result = new JSONObject(output.toString(StandardCharsets.UTF_8.name()));
                             }

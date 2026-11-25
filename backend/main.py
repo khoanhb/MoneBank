@@ -11,16 +11,30 @@ from uuid import uuid4
 
 from backend.config import Settings
 from backend.database import connect
-from backend.routers import health, officers, users, banking
+from backend.routers import health, officers, users, banking, integrations
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    import asyncio
+    import os
+    from backend.config import DemoBankSettings, VNPaySettings
+    from backend.services.integration_service import worker_loop
+    external = DemoBankSettings.from_env()
+    VNPaySettings.from_env()  # Validate optional sandbox configuration without printing it.
+    enabled = os.environ.get("DEMOBANK_WORKER_ENABLED", "false") == "true"
+    if enabled and external is None:
+        raise RuntimeError("DemoBank worker requires explicit adapter configuration")
     app.state.settings = Settings.from_env()
     app.state.firebase_app, app.state.db = connect(app.state.settings)
+    stop = asyncio.Event()
+    worker = asyncio.create_task(worker_loop(app.state.db, stop)) if enabled else None
     try:
         yield
     finally:
+        if worker is not None:
+            stop.set()
+            await worker
         app.state.db.close()
         delete_app(app.state.firebase_app)
 
@@ -70,3 +84,4 @@ app.include_router(officers.router)
 app.include_router(officers.business)
 app.include_router(banking.router)
 app.include_router(banking.money)
+app.include_router(integrations.router)

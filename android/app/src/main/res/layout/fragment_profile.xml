@@ -233,6 +233,19 @@
                 android:textAppearance="@style/Text.MoneBank.Label"
                 android:accessibilityLiveRegion="polite" />
 
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnKyc"
+                style="@style/Widget.MoneBank.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/kyc_heading" />
+
+        <LinearLayout
+                android:id="@+id/totpSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
         <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -266,6 +279,20 @@
                 android:text="@string/totp_enroll"
                 android:layout_marginTop="@dimen/space_8" />
 
+        <TextView
+                android:id="@+id/totpSetup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:importantForAutofill="no"
+                android:saveEnabled="false" />
+
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAuthenticator"
+                style="@style/Widget.MoneBank.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/totp_open_authenticator" />
+
         <EditText
                 android:id="@+id/editTotp"
                 android:layout_width="match_parent"
@@ -285,6 +312,8 @@
                 android:minHeight="48dp"
                 android:text="@string/totp_activate"
                 android:layout_marginTop="@dimen/space_8" />
+
+        </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnLogout"

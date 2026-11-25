@@ -30,6 +30,17 @@ public final class TransferFragment extends Fragment {
     private TransactionViewModel model;
     private final ArrayList<String> accountIds = new ArrayList<>();
     private String verifiedNumber;
+    private String verifiedBank;
+    private long lookupTicket;
+    private boolean lookupBusy;
+
+    private String selectedBank() { return binding.spinnerBank.getSelectedItemPosition() == 1 ? "DEMOBANK" : "MONEBANK"; }
+
+    private void invalidateLookup() {
+        if (binding == null) return;
+        lookupTicket++; lookupBusy = false; verifiedNumber = null; verifiedBank = null;
+        binding.tvRecipient.setText(""); render();
+    }
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle state) {
@@ -47,14 +58,19 @@ public final class TransferFragment extends Fragment {
     @Override
     public void onViewCreated(View view, Bundle state) {
         model = new ViewModelProvider(requireActivity()).get(TransactionViewModel.class);
+        binding.spinnerBank.setAdapter(new ArrayAdapter<>(binding.getRoot().getContext(),
+                android.R.layout.simple_spinner_dropdown_item, new String[]{"MONEBANK", "DEMOBANK (mô phỏng)"}));
+        binding.spinnerBank.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onNothingSelected(android.widget.AdapterView<?> parent) { invalidateLookup(); }
+            public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) { invalidateLookup(); }
+        });
         binding.editRecipient.addTextChangedListener(
                 new TextWatcher() {
                     public void beforeTextChanged(CharSequence s, int start, int count, int after) {
                     }
 
                     public void onTextChanged(CharSequence s, int start, int before, int count) {
-                        verifiedNumber = null;
-                        binding.tvRecipient.setText("");
+                        invalidateLookup();
                     }
 
                     public void afterTextChanged(Editable s) {
@@ -92,12 +108,13 @@ public final class TransferFragment extends Fragment {
                         loadAccounts();
                         if (model.hasIntent()) model.poll();
                     }
+                    else invalidateLookup();
                 }
         );
     }
 
     private void loadAccounts() {
-        new TransactionRepository().call("GET", "/accounts", null).addOnCompleteListener(
+        new com.example.monebank.repository.BankRepository().loadAccounts(null).addOnCompleteListener(
                 task -> {
                     if (binding == null || !task.isSuccessful()) return;
                     accountIds.clear();
@@ -123,7 +140,7 @@ public final class TransferFragment extends Fragment {
                     }
                     binding.spinnerSource.setAdapter(
                             new ArrayAdapter<>(
-                                    requireContext(),
+                                    binding.getRoot().getContext(),
                                     android.R.layout.simple_spinner_dropdown_item,
                                     labels
                             )
@@ -136,23 +153,27 @@ public final class TransferFragment extends Fragment {
 
     private void lookup() {
         String number = binding.editRecipient.getText().toString();
-        verifiedNumber = null;
+        invalidateLookup();
+        String bank = selectedBank();
+        long ticket = lookupTicket;
         if (!number.matches("[0-9]{12}")) {
             binding.editRecipient.setError(getString(R.string.transfer_invalid));
             return;
         }
-        binding.btnLookup.setEnabled(false);
+        lookupBusy = true; render();
         new TransactionRepository().call(
                 "GET",
-                "/recipients?bank=MONEBANK&accountNumber=" + number,
+                "/recipients?bank=" + bank + "&accountNumber=" + number,
                 null
         ).addOnCompleteListener(
                 task -> {
-                    if (binding == null) return;
+                    if (binding == null || ticket != lookupTicket) return;
+                    lookupBusy = false;
                     render();
-                    if (!number.equals(binding.editRecipient.getText().toString())) return;
+                    if (!number.equals(binding.editRecipient.getText().toString()) || !bank.equals(selectedBank())) return;
                     if (task.isSuccessful()) {
                         verifiedNumber = number;
+                        verifiedBank = bank;
                         binding.tvRecipient.setText(
                                 getString(
                                         R.string.transfer_recipient_confirmed,
@@ -171,7 +192,7 @@ public final class TransferFragment extends Fragment {
         if (selected < 0 || selected >= accountIds.size() || verifiedNumber == null ||
                 !verifiedNumber.equals(
                         binding.editRecipient.getText().toString()
-                ) || !amount.matches("[0-9]{1,13}") || memo.length() > 140) {
+                ) || !selectedBank().equals(verifiedBank) || !amount.matches("[0-9]{1,13}") || memo.length() > 140) {
             binding.tvResult.setText(R.string.transfer_invalid);
             return;
         }
@@ -182,10 +203,10 @@ public final class TransferFragment extends Fragment {
                 return;
             }
             model.draft(
-                    new JSONObject().put("kind", "INTERNAL_TRANSFER").put(
+                    new JSONObject().put("kind", "DEMOBANK".equals(selectedBank()) ? "EXTERNAL_TRANSFER" : "INTERNAL_TRANSFER").put(
                             "sourceAccountId",
                             accountIds.get(selected)
-                    ).put("targetBank", "MONEBANK").put(
+                    ).put("targetBank", selectedBank()).put(
                             "targetAccountNumber",
                             verifiedNumber
                     ).put("amountVnd", money).put("memo", memo)
@@ -198,7 +219,7 @@ public final class TransferFragment extends Fragment {
     private void review() {
         JSONObject op = model.operation.getValue();
         if (op == null) return;
-        if (new MoneyOperation(op).terminal()) {
+        if (new MoneyOperation(op).terminal() || "PENDING_EXTERNAL".equals(op.optString("state"))) {
             VerifyTransactionFragment.showResult(this, op);
             return;
         }
@@ -215,16 +236,22 @@ public final class TransferFragment extends Fragment {
         if (binding == null || model == null) return;
         boolean busy = Boolean.TRUE.equals(model.busy.getValue());
         boolean editing = !model.hasIntent() && !busy;
+        binding.transferForm.setVisibility(model.hasIntent() ? View.GONE : View.VISIBLE);
+        binding.tvTransferIntent.setText(model.operation.getValue() == null ? "" : VerifyTransactionFragment.summary(model.operation.getValue()));
+        binding.spinnerBank.setEnabled(editing);
         binding.spinnerSource.setEnabled(editing);
         binding.editRecipient.setEnabled(editing);
         binding.editAmount.setEnabled(editing);
         binding.editMemo.setEnabled(editing);
-        binding.btnLookup.setEnabled(editing);
+        binding.btnLookup.setEnabled(editing && !lookupBusy);
         binding.btnReview.setEnabled(editing && !accountIds.isEmpty());
         binding.btnContinue.setVisibility(
                 model.operation.getValue() != null ? View.VISIBLE : View.GONE
         );
         binding.btnContinue.setEnabled(!busy);
+        JSONObject current = model.operation.getValue();
+        binding.btnContinue.setText(current != null && !"AWAITING_AUTH".equals(current.optString("state"))
+                ? R.string.transfer_status : R.string.transfer_continue);
         binding.btnPoll.setVisibility(model.hasIntent() ? View.VISIBLE : View.GONE);
         binding.btnPoll.setEnabled(!busy);
         binding.btnNew.setVisibility(

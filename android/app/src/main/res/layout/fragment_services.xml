@@ -1,13 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:fillViewport="true">
-
-    <TextView
-            android:id="@+id/tvContent"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:padding="24dp"
-            android:textSize="18sp" />
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="24dp">
+        <TextView android:id="@+id/tvContent" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_simulation" android:textAppearance="@style/Text.MoneBank.Body" />
+        <Button android:id="@+id/btnServiceRefresh" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_refresh" />
+        <TextView android:id="@+id/tvServiceStatus" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <LinearLayout android:id="@+id/serviceForm" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_type" android:labelFor="@id/spinnerService" />
+        <Spinner android:id="@+id/spinnerService" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_source" android:labelFor="@id/spinnerServiceSource" />
+        <Spinner android:id="@+id/spinnerServiceSource" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_item" android:labelFor="@id/spinnerServiceItem" />
+        <Spinner android:id="@+id/spinnerServiceItem" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="64dp" />
+        <Spinner android:id="@+id/spinnerServiceMethod" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:contentDescription="@string/service_method_choice" />
+        <TextView android:id="@+id/tvServiceItemDetails" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.MoneBank.Body" android:paddingBottom="12dp" />
+        <TextView android:id="@+id/tvServiceEmpty" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_empty" />
+        <EditText android:id="@+id/editServicePhone" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:importantForAutofill="no" android:inputType="phone" android:hint="@string/service_phone" android:maxLength="12" />
+        <EditText android:id="@+id/editServiceQuantity" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:importantForAutofill="no" android:inputType="number" android:hint="@string/service_quantity" android:maxLength="2" />
+        </LinearLayout>
+        <TextView android:id="@+id/tvServiceIntent" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.MoneBank.Body" android:textIsSelectable="true" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_method" android:paddingTop="12dp" android:paddingBottom="12dp" />
+        <Button android:id="@+id/btnServiceDraft" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_draft" />
+        <TextView android:id="@+id/tvServiceOperation" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="8dp" />
+        <Button android:id="@+id/btnServiceReview" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_review" />
+        <Button android:id="@+id/btnServicePoll" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_poll" />
+        <Button android:id="@+id/btnServiceCheckout" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/vnpay_checkout" />
+        <Button android:id="@+id/btnServiceReconcile" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/vnpay_reconcile" />
+        <Button android:id="@+id/btnServiceNew" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_new" />
+        <TextView android:id="@+id/tvServiceOrders" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="20dp" android:textAppearance="@style/Text.MoneBank.Body" android:textIsSelectable="true" />
+        <LinearLayout android:id="@+id/serviceOrderRows" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+    </LinearLayout>
 </ScrollView>

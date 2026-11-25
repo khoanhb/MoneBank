@@ -13,6 +13,45 @@ from backend.database import connect, commit_transaction
 from backend.services.customer_service import client_profile
 
 
+def demo_external_clearing(db, settings):
+    from backend.services.transaction_service import EXTERNAL_VAULT
+    if settings.mode != "emulator" or settings.project_id != "demo-monebank-test":
+        raise ValueError("External simulation fixture requires the isolated emulator")
+    try:
+        db.collection("accounts").document(EXTERNAL_VAULT).create(dict(ownerUid="__bank__", type="SYSTEM",
+              purpose="EXTERNAL", status="ACTIVE", currency="VND", balanceVnd=0, reservedVnd=0, simulation=True))
+    except AlreadyExists:
+        pass
+
+
+def demo_services(db, settings, uid, prefix, starts_at):
+    """Create-only isolated service fixtures; existing bills and stock are never reset."""
+    from pathlib import Path
+    from backend.services.integration_service import SERVICE_VAULT
+    if settings.mode != "emulator" or settings.project_id != "demo-monebank-test":
+        raise ValueError("Services fixtures require the isolated emulator project")
+    if not prefix or "/" in prefix or not db.collection("users").document(uid).get().exists:
+        raise ValueError("Existing isolated owner and safe prefix required")
+    data = json.loads((Path(__file__).parent / "fixtures/data.json").read_text(encoding="utf-8"))
+    docs = [(db.collection("accounts").document(SERVICE_VAULT), dict(ownerUid="__bank__", type="SYSTEM",
+             status="ACTIVE", purpose="SERVICES", currency="VND", balanceVnd=0, reservedVnd=0))]
+    for collection in ("bills", "catalog"):
+        for raw in data[collection]:
+            row = dict(raw)
+            item_id = prefix + "-" + row.pop("id")
+            if collection == "bills":
+                row["ownerUid"] = uid
+            if row.get("type") == "MOVIE":
+                row["startsAt"] = starts_at
+            docs.append((db.collection(collection).document(item_id), row))
+    @firestore.transactional
+    def commit(tx):
+        missing = [(ref, row) for ref, row in docs if not ref.get(transaction=tx).exists]
+        for ref, row in missing:
+            tx.create(ref, row)
+    commit_transaction(db, commit)
+
+
 def migrate_client_profile(
     settings,
     project,
@@ -266,6 +305,43 @@ def demo_opening(db, settings, uid, account_id, apply=False):
     return commit_transaction(db, commit)
 
 
+def demo_product_funds(db, settings, apply=False):
+    """One finite, balanced fund opening. No reset/top-up, and never available on cloud."""
+    if settings.mode != "emulator" or settings.project_id != "demo-monebank-test":
+        raise ValueError("Product funds require the isolated demo emulator")
+    from backend.services.account_service import CASH_VAULT, INTEREST_VAULT
+    ledger = db.collection("transactions").document("opening-product-funds")
+    capital = db.collection("accounts").document("demo-opening-capital")
+    funds = [(CASH_VAULT, "CASH", 50_000_000), (INTEREST_VAULT, "INTEREST", 5_000_000)]
+
+    @firestore.transactional
+    def commit(tx):
+        old = ledger.get(transaction=tx)
+        equity = capital.get(transaction=tx).to_dict() or {}
+        existing = [db.collection("accounts").document(aid).get(transaction=tx) for aid, _, _ in funds]
+        if old.exists:
+            return "ALREADY_SEEDED"
+        if any(doc.exists for doc in existing) or (equity and equity.get("type") != "SYSTEM_EQUITY"):
+            raise ValueError("Existing fund data requires an explicit migration, never a reset")
+        if not apply:
+            return "DRY_RUN"
+        total = sum(amount for _, _, amount in funds)
+        balance = equity.get("balanceVnd", 0) - total
+        tx.set(capital, dict(type="SYSTEM_EQUITY", status="ACTIVE", currency="VND", balanceVnd=balance,
+                            reservedVnd=0, simulation=True))
+        tx.create(ledger, dict(kind="DEMO_PRODUCT_OPENING", amountVnd=total, currency="VND", status="SUCCEEDED",
+                              simulation=True, participantUids=[], createdAt=now()))
+        tx.create(ledger.collection("entries").document("capital"),
+                  dict(accountId=capital.id, side="DEBIT", amountVnd=total, balanceAfterVnd=balance))
+        for aid, purpose, amount in funds:
+            tx.create(db.collection("accounts").document(aid), dict(ownerUid="__bank__", type="SYSTEM", purpose=purpose,
+                      status="ACTIVE", currency="VND", balanceVnd=amount, reservedVnd=0, simulation=True))
+            tx.create(ledger.collection("entries").document(purpose.lower()),
+                      dict(accountId=aid, side="CREDIT", amountVnd=amount, balanceAfterVnd=amount))
+        return "SEEDED"
+    return commit_transaction(db, commit)
+
+
 def bootstrap_officer(
     settings,
     project,
@@ -384,3 +460,36 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def demo_branches(db, settings, replace_catalog=False):
+    """Publish the reference catalog only on the isolated emulator; preserve reviewed records."""
+    from pathlib import Path
+    if settings.mode != "emulator" or settings.project_id != "demo-monebank-test":
+        raise ValueError("Branch fixtures require the isolated emulator")
+    rows = json.loads((Path(__file__).parent / "fixtures/data.json").read_text(encoding="utf-8"))["branches"]
+    new_ids = {row["id"] for row in rows}
+    legacy_ids = {"osm-4595293633", "osm-6318163396", "osm-5003536522", "osm-6315685194", "osm-6318125513"}
+    @firestore.transactional
+    def commit(tx):
+        existing = {doc.id: doc for doc in db.collection("branches").stream(transaction=tx)}
+        retire = []
+        for branch_id, snapshot in existing.items():
+            row = snapshot.to_dict()
+            if row.get("published") is not True or branch_id in new_ids:
+                continue
+            if (not replace_catalog or branch_id not in legacy_ids or row.get("simulation") is not True
+                    or row.get("version") != "1" or row.get("entranceVerified") is not False):
+                raise ValueError("Existing published/reviewed branch requires explicit catalog review")
+            retire.append(snapshot.reference)
+        for ref in retire:
+            tx.update(ref, dict(published=False, supersededBy="hcm-tdtu-nguyenhue-2026"))
+        created = 0
+        for raw in rows:
+            row = dict(raw)
+            branch_id = row.pop("id")
+            if branch_id not in existing:
+                tx.create(db.collection("branches").document(branch_id), row)
+                created += 1
+        return dict(created=created, retired=len(retire))
+    return commit_transaction(db, commit)

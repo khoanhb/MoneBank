@@ -98,6 +98,11 @@ public class AuthRepository {
         return generation;
     }
 
+    public String signedInUid() {
+        FirebaseUser user = auth.getCurrentUser();
+        return user == null ? null : user.getUid();
+    }
+
     public boolean bankCurrent(long ticket) {
         State value = state.getValue();
         return value.phase == Phase.READY && value.profile != null &&

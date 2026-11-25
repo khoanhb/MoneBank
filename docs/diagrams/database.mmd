@@ -5,8 +5,8 @@ erDiagram
     direction TB
     FIREBASE_IDENTITY ||--o| USER : "uid : hồ sơ có thể chưa được cấp"
     USER ||--o| LOGIN_PHONE : "SĐT đăng nhập duy nhất theo UID"
-    USER ||--o| CLIENT_PROFILE : "view whitelist server ghi, chưa migration"
-    CLIENT_PROFILE ||--o{ CLIENT_HISTORY : "view riêng từng UID, chưa nối commit tiền"
+    USER ||--o| CLIENT_PROFILE : "view whitelist server ghi cùng nguồn"
+    CLIENT_PROFILE ||--o{ CLIENT_HISTORY : "view riêng từng UID cùng commit tiền"
     TRANSACTION ||--o{ CLIENT_HISTORY : "transactionId ổn định, cùng commit tài chính"
     USER |o--o{ BANK_ACCOUNT : "KH sở hữu. Account hệ thống không có owner KH"
     BANK_ACCOUNT ||--o| ACCOUNT_NUMBER : "TK KH có số duy nhất. Capital fixture không có số"
@@ -84,10 +84,12 @@ erDiagram
     BANK_ACCOUNT {
         string accountId PK "accounts"
         string ownerUid "null cho tài khoản hệ thống"
-        string type "CHECKING SAVING MORTGAGE hoặc SYSTEM_EQUITY"
+        string type "CHECKING SAVING MORTGAGE SYSTEM SYSTEM_EQUITY"
         string status
         int balanceVnd "VND integer"
-        int reservedVnd "0 <= reserved <= balance cho KH"
+        int reservedVnd "0 <= reserved <= balance cho KH và quỹ"
+        bool hasContract "server ghi cùng hợp đồng"
+        string purpose "SYSTEM: CASH hoặc INTEREST, private"
     }
     ACCOUNT_NUMBER {
         string accountNumber PK "accountNumbers doc ID unique"
@@ -95,36 +97,62 @@ erDiagram
     }
     SAVINGS_CONTRACT {
         string accountId PK "savingsContracts"
+        string ownerUid
+        string state "OPEN CLOSED"
         int principalVnd
-        string policyVersion
-        int annualRateBps
-        date maturityDate
+        int balanceVnd
+        int policyVersion
+        string policyId "snapshot bất biến"
+        int rateBps
+        int earlyRateBps
+        int termMonths
+        date openedOn
+        date maturityOn
+        int projectedInterestVnd
+        int postedInterestVnd
+        array monthlyInterest "dự kiến, không nhập gốc"
+        array interestPostings "tháng thực hạch toán"
     }
     LOAN_CONTRACT {
         string accountId PK "loanContracts"
+        string ownerUid
+        int principalVnd
         int outstandingVnd
-        int annualRateBps
-        string cycle "MONTHLY hoặc FORTNIGHTLY"
-        date startDate
+        int rateBps
+        string cadence "MONTHLY hoặc FORTNIGHTLY"
+        date openedOn
+        int periods
+        string source "DEMO_IMPORTED_CONTRACT, không origination"
     }
     INSTALLMENT {
         string installmentId PK "loanContracts/id/installments"
-        date dueDate
-        int principalDueVnd
-        int interestDueVnd
-        int paidVnd
+        int sequence
+        date startOn
+        date dueOn
+        int principalVnd
+        int interestVnd
+        int totalVnd
+        int outstandingAfterVnd
+        string status "SCHEDULED trong fixture"
     }
     POLICY {
-        string versionId PK "policies : bất biến"
-        string kind
-        int annualRateBps
+        string versionId PK "policies : phiên bản bất biến; savings-head là CAS"
+        int version
+        string kind "SAVING hoặc HEAD"
+        int rate3Bps
+        int rate6Bps
+        int rate12Bps
+        int earlyRateBps
         timestamp effectiveFrom
+        string commandHash "retry cùng requestId"
     }
     OPERATION {
         string operationId PK "operations"
         string ownerUid
         string idempotencyKeyHash
         string payloadHash
+        string requestHash "request gốc của sản phẩm"
+        string quoteHash "server canonical quote"
         string state
         timestamp expiresAt
     }
@@ -170,31 +198,53 @@ erDiagram
     ORDER {
         string orderId PK "orders"
         string ownerUid
-        string itemRef
-        string payMethod "INTERNAL hoặc VNPAY"
+        string operationId "cùng ID với order"
+        string sourceAccountId
+        string kind
+        string paymentMethod "INTERNAL hoặc VNPAY, bất biến"
+        object quote "snapshot máy chủ"
         int amountVnd
         string state
+        timestamp expiresAt
+        string transactionId "VNPAY pending cũng có history"
+        string currency
+        string paymentStatus
+        string fulfillmentStatus
+        object checkout
+        timestamp checkoutExpiresAt
+        timestamp nextQueryAt
+        string providerTransactionNo
     }
     BILL {
         string billId PK "bills : nhà cung cấp mô phỏng"
         string ownerUid
-        string utilityType
+        string type "ELECTRICITY hoặc WATER"
+        string customerCode
+        string period
         int amountVnd
         string state
+        string paidOrderId
     }
     CATALOG {
-        string itemId PK "catalog : phim mô phỏng"
-        int priceVnd
+        string itemId PK "catalog : topup và phim mô phỏng"
+        string type "TOPUP hoặc MOVIE"
+        int unitPriceVnd
+        bool active
+        bool simulation
+        timestamp startsAt "phim"
         int capacity
-        int reservedQty
-        int soldQty
+        int sold "không reservation trước OTP"
     }
     OUTBOX {
         string transferId PK "outbox : worker server"
-        string requestHash
+        string payloadHash
+        object payload
         string state
         int attempts
-        timestamp nextRetryAt
+        timestamp nextAttemptAt
+        string leaseToken
+        timestamp leaseUntil
+        string receiptHash
     }
     PROVISIONING_REQUEST {
         string requestId PK "provisioningRequests"
@@ -218,7 +268,7 @@ erDiagram
         bool active
     }
     DEMOBANK_ACCOUNT ||--o{ DEMOBANK_INCOMING : "SQLite riêng, không FK sang Firestore"
-    DEMOBANK_INCOMING ||--|| DEMOBANK_ENTRY : "transferId unique"
+    DEMOBANK_INCOMING ||--o| DEMOBANK_ENTRY : "transferId unique"
     DEMOBANK_ACCOUNT {
         string accountNumber PK
         int balanceVnd
@@ -236,3 +286,6 @@ erDiagram
         int amountVnd
         string side
     }
+
+    OPERATION ||--o| ORDER : "cùng ID, tạo cùng draft"
+    BILL |o--o| ORDER : "PAID đúng một order thành công"

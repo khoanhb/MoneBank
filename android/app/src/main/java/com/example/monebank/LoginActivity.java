@@ -186,7 +186,11 @@ public class LoginActivity extends AppCompatActivity {
                     new Intent(
                             this,
                             MainActivity.class
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    ).putExtra("vnpayReturn", getIntent().getData() != null
+                            && "monebank".equals(getIntent().getData().getScheme())
+                            && "vnpay".equals(getIntent().getData().getHost())
+                            && "/return".equals(getIntent().getData().getPath()))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
             );
             finish();
             return;

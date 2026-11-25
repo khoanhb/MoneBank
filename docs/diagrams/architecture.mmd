@@ -6,9 +6,9 @@ flowchart TB
         UI["MainActivity / guarded NavHost / Fragment\nKH: profile/accounts. NV: customer editor"]
         SESSION["SessionViewModel → AuthRepository\ngeneration / UID / token expiry\nforced refresh → clientProfiles server-read"]
         BANK["Account/Profile/OfficerViewModel → BankRepository\nrequestId phục hồi theo UID, không mật khẩu"]
-        READS["Thiết kế: Firestore SDK reads trong Repository\nSource.SERVER / memory-only cache\ncallback theo UID/generation. Gỡ listener logout"]
-        CHAT["Thiết kế: ChatViewModel → ChatRepository\nAI Logic Java / Futures. Action allowlist"]
-        MAP["Thiết kế: MapFragment → MapViewModel → IntegrationRepository\nMapLibre MapView native. Marker thường\nvị trí và branches theo quyền / lifecycle"]
+        READS["Hiện có: Firestore SDK reads trong Repository\nSource.SERVER / memory-only cache\ncallback theo UID/generation. Gỡ listener logout"]
+        CHAT["Trợ lý MoneBank | ChatViewModel và ChatRepository\nFirebase AI Logic Java Futures"]
+        MAP["MapFragment → MapViewModel → IntegrationRepository\nMapLibre MapView native. Marker thường\nvị trí và branches theo quyền / lifecycle"]
         LOGIN --> SESSION
         SESSION -- "đổi custom token" --> SDK
         UI --> SESSION
@@ -20,9 +20,9 @@ flowchart TB
         PHONE["security.py : phone login/reset\nHMAC mapping → Firebase password check\ncustom token cùng UID / reset email đã lưu"]
         ADMIN["database.py : hiện có\nFirebase Admin / ADC hoặc emulator"]
         CUSTOMERS["customer_service / account_service : hiện có\nwhitelist + audit + provisioning\naccountNumber reservation transaction"]
-        ENGINE["Source đang dở: transaction_service / security\ndraft / confirm / ledger / TOTP\nTransfer / Verify / TransactionViewModel"]
-        FILES["Dự kiến: file ảnh + ONNX local\nngoài Git, truy cập qua API có quyền"]
-        INTEGRATION["Dự kiến: integration_service\nprovider ngoài DB transaction"]
+        ENGINE["chuyển tiền và sản phẩm: transaction_service / account_service / security\ndraft / quote / confirm / ledger / TOTP / policy / products\nTransfer / Verify / TransactionViewModel"]
+        FILES["Hiện có: file ảnh + ONNX local\nngoài Git, truy cập qua API có quyền"]
+        INTEGRATION["integration_service: dịch vụ mô phỏng\nservice_plan: bill/catalog/order/capacity\nVNPay sandbox checkout/IPN/QUERYDR, ngoài DB transaction"]
         API --> GUARD --> ADMIN
         API --> PHONE --> AUTH
         PHONE --> ADMIN
@@ -31,15 +31,15 @@ flowchart TB
         CUSTOMERS --> AUTH
         API --> ENGINE
         ENGINE -.-> FILES
-        ENGINE -.-> INTEGRATION
+        ENGINE --> INTEGRATION
     end
 
     subgraph GOOGLE["Ranh tin cậy Firebase"]
         AUTH["Firebase Authentication\nEmail/Password do backend xác thực\nAndroid dùng custom token cùng UID"]
-        CLOUD["Firestore Standard / Spark\ncloud Rules chưa đổi. Chưa tạo mobile views"]
-        RULES["Rules source/emulator: ACTIVE + role + owner\nclientProfiles get / accounts query / history theo UID\nmọi mobile write và users/raw ledger: DENY"]
-        VIEWS["Thiết kế: clientProfiles / history whitelist\nserver ghi cùng nguồn chuẩn/commit tiền\nkhông raw identity hoặc balance đối tác"]
-        AI["Firebase AI Logic → Gemini Developer API\nSDK spike: gemini-3.5-flash-lite / Spark / App Check debug đạt\nChat UI và production provider chưa nối"]
+        CLOUD["Firestore Standard / Spark\nphiên/profile/account Rules đã triển khai; chuyển tiền và sản phẩm chỉ source/emulator"]
+        RULES["Rules source/emulator: ACTIVE + role + owner\nprofile/accounts/history + owner contracts/installments + published policies\nmọi mobile write và users/raw ledger: DENY"]
+        VIEWS["Hiện có: clientProfiles / history whitelist\nserver ghi cùng nguồn chuẩn/commit tiền\nkhông raw identity hoặc balance đối tác"]
+        AI["Firebase AI Logic → Gemini Developer API\ngemini-3.5-flash-lite | App Check\nPlay Integrity chờ kiểm trên thiết bị"]
         EMU["Auth + Firestore emulator\nproject demo-monebank-test\nchỉ dữ liệu thử, loopback"]
         RULES -. "chưa deploy" .-> CLOUD
         VIEWS -.-> CLOUD
@@ -55,23 +55,23 @@ flowchart TB
     TEST --> RULES
     TEST --> AI
     SESSION -- "source chuyển đổi phiên, cloud chưa triển khai" --> READS
-    BANK -. "thiết kế: profile/account/history reads" .-> READS
+    BANK -->|profile/account/history/contracts/policies| READS
     READS -.-> RULES
-    UI -.-> CHAT -.-> AI
-    ADMIN -. "thiết kế: atomic source + view" .-> VIEWS
+    UI --> CHAT --> AI
+    ADMIN -->|atomic source + view| VIEWS
 
-    subgraph PARTNER["Tích hợp dự kiến : chưa phải luồng app đã chạy"]
-        DEMO["DemoBank : process API riêng\nSQLite: accounts / incomingTransfers / entries"]
+    subgraph PARTNER["Đối tác mô phỏng và tích hợp dự kiến"]
+        DEMO["DemoBank : process API riêng\nSQLite: accounts / incoming_transfers / entries\nHMAC request + response, receipt bền vững"]
         PAY["VNPay sandbox\nHTTPS IPN → kiểm chữ ký + idempotency"]
-        MAPSSDK["MapLibre Native + OSM : SDK debug spike\nUser-Agent / cache tile / attribution\nkhông Google billing / WebView"]
-        ROUTE["HeiGIT foot-walking / shortest\nkey server. Endpoint / quota hiện hành\n5 tuyến POI Việt Nam đã thử\ncổng vào / luồng app chưa nghiệm thu"]
+        MAPSSDK["MapLibre Native + OSM : native Java/XML/ViewBinding\nUser-Agent / cache tile / attribution\nkhông Google billing / WebView"]
+        ROUTE["HeiGIT foot-walking / shortest\nkey server. Endpoint / quota hiện hành\nSo toàn tập published / cache / cooldown\n3 trên 5 POI qua snap; cổng chưa xác minh"]
     end
-    INTEGRATION -. "HMAC / transferId / đối soát" .-> DEMO
-    INTEGRATION -. "checkout / IPN" .-> PAY
+    INTEGRATION -- "HMAC / transferId / query-before-send" --> DEMO
+    INTEGRATION -- "checkout / verified IPN + QUERYDR" --> PAY
     UI -.-> MAP -.-> MAPSSDK
     MAP -. "route request qua API đã kiểm phiên" .-> API
     INTEGRATION -.-> ROUTE
-    NOTE["MapLibre là renderer. Nguồn OSM phải tuân tile policy\nFirebase Spark. Key HeiGIT chỉ server\nSDK spike không thay nghiệm thu luồng vị trí/route"]
+    NOTE["MapLibre là renderer. Nguồn OSM phải tuân tile policy\nFirebase Spark. Key HeiGIT chỉ server\nTuyến thiếu/cổng chưa xác minh: PARTIAL, nearest=null"]
     NOTE -.-> MAPSSDK
     NOTE -.-> ROUTE
 
@@ -79,4 +79,25 @@ flowchart TB
     classDef planned fill:#f5f5f5,stroke:#7a8591,stroke-dasharray:5 4,color:#263544;
     class LOGIN,UI,SESSION,SDK,TEST,API,GUARD,ADMIN,AUTH,EMU,RULES,CLOUD,CUSTOMERS,BANK present;
     class ENGINE present;
-    class READS,CHAT,VIEWS,AI,FILES,INTEGRATION,DEMO,PAY,MAP,MAPSSDK,ROUTE,NOTE planned;
+    class CHAT,AI present;
+    class READS,VIEWS,FILES,PAY,MAP,MAPSSDK,ROUTE,NOTE planned;
+
+    SERVICES["ServicesFragment / ServiceViewModel / IntegrationRepository\nSDK bills/catalog/orders + shared TransactionViewModel"]
+    UI --> SERVICES
+    SERVICES -->|Source.SERVER / owner| READS
+    SERVICES -->|draft / review / TOTP / proof| ENGINE
+    INTEGRATION -->|order + bill hoặc sold cùng money/history commit| ADMIN
+    class SERVICES,INTEGRATION present;
+
+    OUTBOX["Firestore outbox / lease30s / backoff\nWorker cùng process backend, restart tiếp tục job bền"]
+    ENGINE -->|Sau 2FA: reserve + pending history + outbox| OUTBOX
+    OUTBOX -->|Tra ID trước gửi, ngoài DB transaction| INTEGRATION
+    INTEGRATION -->|Receipt đã xác minh: settle hoặc release + history| ENGINE
+    class OUTBOX,DEMO present;
+
+    BROWSER["Browser sandbox / HTTPS Return / deep link
+Return chỉ điều hướng, server đọc lại order"]
+    SERVICES --> BROWSER --> PAY
+    PAY -->|IPN checksum + merchant/ref/amount/VND/status| INTEGRATION
+    INTEGRATION -->|atomic PAID + fulfillment/sold + history; không balance| ADMIN
+    class BROWSER present;

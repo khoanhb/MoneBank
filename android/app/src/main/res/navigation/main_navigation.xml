@@ -20,6 +20,10 @@
             android:name="com.example.monebank.ui.ProfileFragment"
             android:label="@string/nav_profile" />
     <fragment
+            android:id="@+id/kycFragment"
+            android:name="com.example.monebank.ui.KycFragment"
+            android:label="@string/kyc_heading" />
+    <fragment
             android:id="@+id/officerFragment"
             android:name="com.example.monebank.ui.OfficerFragment"
             android:label="@string/nav_officer" />
@@ -39,4 +43,6 @@
             android:id="@+id/verifyTransactionFragment"
             android:name="com.example.monebank.ui.VerifyTransactionFragment"
             android:label="@string/verify_title" />
+    <fragment android:id="@+id/mapFragment" android:name="com.example.monebank.ui.MapFragment" android:label="@string/nav_map" />
+    <fragment android:id="@+id/chatFragment" android:name="com.example.monebank.ui.ChatFragment" android:label="@string/nav_chat" />
 </navigation>

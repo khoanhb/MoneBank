@@ -39,6 +39,33 @@ public final class ProfileFragment extends Fragment {
                 ).signOut()
         );
         ProfileViewModel profile = new ViewModelProvider(this).get(ProfileViewModel.class);
+        binding.btnKyc.setOnClickListener(v -> androidx.navigation.fragment.NavHostFragment
+                .findNavController(this).navigate(R.id.kycFragment));
+        binding.btnTotpStatus.setOnClickListener(v -> profile.loadTotp());
+        binding.btnEnroll.setOnClickListener(v -> profile.enrollTotp());
+        binding.btnActivate.setOnClickListener(v -> {
+            String code = binding.editTotp.getText().toString();
+            binding.editTotp.setText("");
+            if (code.matches("[0-9]{6}")) profile.activateTotp(code);
+            else binding.tvTotp.setText(R.string.totp_invalid);
+        });
+        binding.btnAuthenticator.setOnClickListener(v -> {
+            org.json.JSONObject setup = profile.enrollment.getValue();
+            if (setup == null) return;
+            android.net.Uri uri = android.net.Uri.parse(setup.optString("otpauthUri"));
+            if (!"otpauth".equals(uri.getScheme()) || !"totp".equals(uri.getHost())) return;
+            try {
+                startActivity(android.content.Intent.createChooser(
+                        new android.content.Intent(android.content.Intent.ACTION_VIEW, uri),
+                        getString(R.string.totp_open_authenticator)));
+            } catch (android.content.ActivityNotFoundException error) {
+                binding.tvTotp.setText(R.string.totp_manual);
+            }
+        });
+        profile.totp.observe(getViewLifecycleOwner(), data -> renderTotp(profile));
+        profile.enrollment.observe(getViewLifecycleOwner(), data -> renderTotp(profile));
+        profile.totpBusy.observe(getViewLifecycleOwner(), busy -> renderTotp(profile));
+        profile.totpError.observe(getViewLifecycleOwner(), code -> renderTotp(profile));
         binding.btnRefresh.setOnClickListener(v -> profile.load());
         binding.btnSave.setOnClickListener(
                 v -> {
@@ -138,14 +165,54 @@ public final class ProfileFragment extends Fragment {
                         );
                         binding.tvUid.setText(state.profile.uid);
                         boolean customer = "CUSTOMER".equals(state.profile.role);
+                        binding.totpSection.setVisibility(customer ? View.VISIBLE : View.GONE);
+                        binding.btnKyc.setVisibility(customer ? View.VISIBLE : View.GONE);
+                        if (customer) profile.loadTotp();
                         binding.contactCard.setVisibility(customer ? View.VISIBLE : View.GONE);
                         binding.identityCard.setVisibility(customer ? View.VISIBLE : View.GONE);
-                        if (profile.data.getValue() == null &&
-                                !Boolean.TRUE.equals(profile.failed.getValue()))
+                        if (!Boolean.TRUE.equals(profile.failed.getValue()))
                             profile.load();
                     } else binding.tvContent.setText("");
                 }
         );
+    }
+
+    private void renderTotp(ProfileViewModel profile) {
+        org.json.JSONObject status = profile.totp.getValue();
+        org.json.JSONObject setup = profile.enrollment.getValue();
+        boolean busy = Boolean.TRUE.equals(profile.totpBusy.getValue());
+        boolean enrolled = status != null && status.optBoolean("enrolled");
+        boolean confirmed = status != null && status.optBoolean("confirmed");
+        String error = profile.totpError.getValue();
+        int message = R.string.totp_unknown;
+        if (status != null) message = confirmed ? R.string.totp_confirmed
+                : enrolled ? R.string.totp_pending : R.string.totp_not_enrolled;
+        if (busy) message = R.string.bank_loading;
+        else if (error != null && !error.isEmpty()) {
+            switch (error) {
+                case "RECENT_LOGIN_REQUIRED": message = R.string.totp_recent_login; break;
+                case "TOTP_LOCKED":
+                case "RATE_LIMITED": message = R.string.totp_locked; break;
+                case "OTP_INVALID_OR_REPLAYED": message = R.string.totp_invalid; break;
+                case "TOTP_VERSION_CONFLICT":
+                case "TOTP_ALREADY_ENROLLED_SUPPORT_REQUIRED":
+                case "TOTP_ALREADY_ACTIVE": message = R.string.totp_conflict; break;
+                default: message = R.string.totp_unknown;
+            }
+        }
+        binding.tvTotp.setText(message);
+        binding.btnTotpStatus.setEnabled(!busy);
+        binding.btnEnroll.setVisibility(status != null && !confirmed ? View.VISIBLE : View.GONE);
+        binding.btnEnroll.setEnabled(!busy);
+        binding.btnEnroll.setText(enrolled ? R.string.totp_reenroll : R.string.totp_enroll);
+        binding.editTotp.setVisibility(enrolled && !confirmed ? View.VISIBLE : View.GONE);
+        binding.btnActivate.setVisibility(enrolled && !confirmed ? View.VISIBLE : View.GONE);
+        binding.btnActivate.setEnabled(!busy);
+        String key = setup == null ? null : android.net.Uri.parse(setup.optString("otpauthUri"))
+                .getQueryParameter("secret");
+        binding.totpSetup.setText(key == null ? "" : getString(R.string.totp_setup_key, key));
+        binding.totpSetup.setVisibility(key != null ? View.VISIBLE : View.GONE);
+        binding.btnAuthenticator.setVisibility(key != null ? View.VISIBLE : View.GONE);
     }
 
     @Override

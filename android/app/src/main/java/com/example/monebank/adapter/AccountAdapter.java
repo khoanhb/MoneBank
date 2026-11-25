@@ -75,7 +75,7 @@ public final class AccountAdapter {
     }
 
     public static int amountLabel(String type) {
-        return "SAVING".equals(type) ? R.string.principal_label :
+        return "SAVING".equals(type) ? R.string.saving_balance_label :
                 "MORTGAGE".equals(type) ? R.string.outstanding_label : R.string.available_label;
     }
 
@@ -83,7 +83,7 @@ public final class AccountAdapter {
         String type = data.optString("type");
         JSONObject source = "CHECKING".equals(type) ? data : data.optJSONObject("product");
         String field = "CHECKING".equals(type) ? "availableVnd" :
-                "SAVING".equals(type) ? "principalVnd" : "outstandingVnd";
+                "SAVING".equals(type) ? "balanceVnd" : "outstandingVnd";
         return source == null || !source.has(field) || source.isNull(field) ?
                 context.getString(R.string.no_value) : MoneyFormatter.vnd(
                 source.optLong(field)

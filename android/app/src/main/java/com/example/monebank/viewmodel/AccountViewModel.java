@@ -43,7 +43,7 @@ public final class AccountViewModel extends ViewModel {
         busy.setValue(true);
         failed.setValue(false);
         data.setValue(null);
-        new BankRepository().loadAccounts(id).addOnCompleteListener(
+        new BankRepository().loadAccountDetail(id).addOnCompleteListener(
                 task -> {
                     if (ticket != request || !session.bankCurrent(generation)) return;
                     busy.setValue(false);

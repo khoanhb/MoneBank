@@ -69,6 +69,39 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <com.google.android.material.card.MaterialCardView style="@style/Widget.MoneBank.Card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/policy_heading" android:textAppearance="@style/Text.MoneBank.Section" />
+                <TextView android:id="@+id/tvPolicy" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.MoneBank.Body" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/policy_rates" android:textAppearance="@style/Text.MoneBank.Label" />
+                <com.google.android.material.textfield.TextInputLayout style="@style/Widget.MoneBank.Input" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="@string/policy_rate3">
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/editRate3" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:importantForAutofill="no" android:inputType="number" android:textAppearance="@style/Text.MoneBank.Body" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.textfield.TextInputLayout style="@style/Widget.MoneBank.Input" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="@string/policy_rate6">
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/editRate6" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:importantForAutofill="no" android:inputType="number" android:textAppearance="@style/Text.MoneBank.Body" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.textfield.TextInputLayout style="@style/Widget.MoneBank.Input" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="@string/policy_rate12">
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/editRate12" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:importantForAutofill="no" android:inputType="number" android:textAppearance="@style/Text.MoneBank.Body" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.textfield.TextInputLayout style="@style/Widget.MoneBank.Input" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="@string/policy_early_rate">
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/editEarlyRate" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:importantForAutofill="no" android:inputType="number" android:textAppearance="@style/Text.MoneBank.Body" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.textfield.TextInputLayout style="@style/Widget.MoneBank.Input" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="@string/policy_effective">
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/editEffectiveOn" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:importantForAutofill="no" android:inputType="date" android:textAppearance="@style/Text.MoneBank.Body" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnPublishPolicy" style="@style/Widget.MoneBank.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/policy_publish" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnReloadPolicies" style="@style/Widget.MoneBank.Outlined" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/policy_reload" />
+                <TextView android:id="@+id/tvPolicyResult" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.MoneBank.Body" android:accessibilityLiveRegion="polite" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnKyc"
+                style="@style/Widget.MoneBank.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/kyc_queue" />
+
         <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnCreate"
                 style="@style/Widget.MoneBank.Outlined"

@@ -26,12 +26,12 @@ rectangle "MoneBank" {
         usecase "Tạo khách hàng / mở tài khoản\nSTAFF01" as Provision
         usecase "Hỗ trợ sửa hồ sơ có audit\nSTAFF02" as Support
     }
-    package "Tiền thử và dịch vụ : dự kiến" {
+    package "Tiền thử chuyển tiền và sản phẩm; dịch vụ thanh toán và chuyển tiền ngoài dự kiến" {
         usecase "Chuyển nội bộ\nTX01" as Transfer
         usecase "Chuyển DemoBank\nTX02" as External
         usecase "Nạp / rút mô phỏng\nCASH01" as Cash
-        usecase "Mở / tất toán tiết kiệm. Trả vay\nSAV01, LOAN01" as Products
-        usecase "Thanh toán điện / nước / điện thoại / phim\nUTIL01–03" as Utilities
+        usecase "Mở / tất toán toàn bộ tiết kiệm. Xem lịch vay\nSAV01, LOAN01" as Products
+        usecase "Thanh toán điện / nước / điện thoại / phim\nUTIL01-03" as Utilities
         usecase "Checkout VNPay + nhận IPN\nPAY01" as Checkout
         usecase "Xác nhận giao dịch bằng TOTP\nSEC01" as Totp
         usecase "Selfie mới cho giao dịch lớn\nSEC02" as Face
@@ -40,8 +40,8 @@ rectangle "MoneBank" {
         usecase "Gửi bằng chứng KYC\nKYC01" as KycSubmit
         usecase "Xét duyệt KYC\nKYC01" as KycReview
         usecase "Tạo version chính sách lãi\nSAV02" as Policy
-        usecase "Vị trí + tuyến đi bộ ngắn nhất\nMAP01–02" as Map
-        usecase "Hỏi AI + mở action hợp lệ\nCHAT01" as Chat
+        usecase "Vị trí + tuyến đi bộ ngắn nhất\nMAP01-02" as Map
+        usecase "Hỏi trợ lý bằng tiếng Việt\nMở hóa đơn, nạp điện thoại hoặc lịch sử theo tháng" as Chat
     }
 }
 
@@ -87,9 +87,15 @@ end note
 legend bottom
   Bản thiết kế theo mã yêu cầu. Các use case chưa phải tất cả đã triển khai.
   Hiện có: SĐT/custom token, hai vai trò, hồ sơ, provisioning và account qua API.
-  TOTP/engine tiền và UI transfer có source đang dở, chưa nghiệm thu đầu cuối.
-  KYC/provider/map/chat và đọc SDK trong nghiệp vụ là thiết kế cần nối.
-  MapLibre SDK đã thử ở debug. Luồng vị trí và cổng chi nhánh chưa nghiệm thu.
+  Nội bộ, savings/cash, policy và lịch vay import đã kiểm emulator.
+  Điện/nước/topup/phim INTERNAL mô phỏng: dùng chung TOTP/proof/engine.
+  Phim: INTERNAL hoặc adapter VNPay sandbox, cùng order/TOTP/proof/history.
+  Return không settle. Không reservation; đã trả thiếu vé cần xử lý, không tự refund.
+  Thanh toán/IPN sandbox thật trong luồng ứng dụng còn chờ nghiệm thu.
+  DemoBank mô phỏng: hold/outbox/query/retry/settle/release, không ngân hàng thương mại.
+  Không origination/trả trước hạn; authenticator riêng/camera thật còn chờ người dùng.
+  Trợ lý mở màn hình theo lựa chọn của khách hàng. Màn hình dịch vụ phụ trách thanh toán.
+  MapLibre native: vị trí/quyền/markers/tuyến. Thiếu tuyến hoặc cổng chưa xác minh: partial.
   Năm tuyến POI Việt Nam đã trả kết quả. Chưa thay nghiệm thu luồng ứng dụng.
   Google Play chưa đáp ứng. Biểu đồ không khẳng định đã phát hành.
 endlegend

@@ -38,6 +38,7 @@ public final class HomeFragment extends Fragment {
                 )
         );
         binding.btnRefresh.setOnClickListener(v -> accounts.load(null));
+        binding.btnChat.setOnClickListener(v -> NavHostFragment.findNavController(this).navigate(R.id.chatFragment));
         accounts.data.observe(
                 getViewLifecycleOwner(),
                 data -> {

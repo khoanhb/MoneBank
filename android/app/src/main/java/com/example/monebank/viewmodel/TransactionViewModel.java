@@ -29,9 +29,18 @@ public final class TransactionViewModel extends AndroidViewModel {
     private String owner, key, operationId;
     private JSONObject payload;
 
+    private final androidx.lifecycle.Observer<AuthRepository.State> sessionObserver = state -> {
+        if (state.phase != AuthRepository.Phase.READY) busy.setValue(false);
+        if (state.profile == null && state.phase == AuthRepository.Phase.SIGNED_OUT) {
+            owner = null; key = null; operationId = null; payload = null;
+            operation.setValue(null); message.setValue("");
+        }
+    };
+
     public TransactionViewModel(Application app) {
         super(app);
         recovery = app.getSharedPreferences("money-operation", Context.MODE_PRIVATE);
+        AuthRepository.getInstance().state().observeForever(sessionObserver);
     }
 
     public void bind(String uid) {
@@ -49,6 +58,7 @@ public final class TransactionViewModel extends AndroidViewModel {
             key = stored.getString("key");
             payload = stored.getJSONObject("payload");
             operationId = stored.optString("operationId", null);
+            if (stored.has("localRejected")) operation.setValue(stored.getJSONObject("localRejected"));
         } catch (org.json.JSONException ignored) {
             if (!recovery.edit().remove(uid).commit()) {
                 message.setValue("Không xóa được dữ liệu khôi phục lỗi. Vui lòng thử lại.");
@@ -83,6 +93,8 @@ public final class TransactionViewModel extends AndroidViewModel {
         try {
             JSONObject stored = new JSONObject().put("key", key).put("payload", payload);
             if (operationId != null) stored.put("operationId", operationId);
+            else if (operation.getValue() != null && new MoneyOperation(operation.getValue()).terminal())
+                stored.put("localRejected", operation.getValue());
             return recovery.edit().putString(owner, stored.toString()).commit();
         } catch (org.json.JSONException ignored) {
             return false;
@@ -103,7 +115,8 @@ public final class TransactionViewModel extends AndroidViewModel {
     }
 
     public void poll() {
-        if (key == null || Boolean.TRUE.equals(busy.getValue())) return;
+        if (key == null || Boolean.TRUE.equals(busy.getValue()) ||
+                (operationId == null && operation.getValue() != null && new MoneyOperation(operation.getValue()).terminal())) return;
         dispatch(
                 operationId == null ? repository.draft(key, payload) : repository.call(
                         "GET",
@@ -114,14 +127,16 @@ public final class TransactionViewModel extends AndroidViewModel {
         );
     }
 
-    public void confirm(String otp) {
+    public void confirm(String otp) { confirm(otp, null); }
+
+    public void confirm(String otp, String proofId) {
         if (operationId == null || Boolean.TRUE.equals(busy.getValue())) return;
         try {
             dispatch(
                     repository.call(
                             "POST",
                             "/operations/" + operationId + "/confirm",
-                            new JSONObject().put("otpCode", otp)
+                            new JSONObject().put("otpCode", otp).put("proofId", proofId == null ? JSONObject.NULL : proofId)
                     ),
                     true
             );
@@ -129,14 +144,19 @@ public final class TransactionViewModel extends AndroidViewModel {
         }
     }
 
+    @Override protected void onCleared() {
+        AuthRepository.getInstance().state().removeObserver(sessionObserver);
+    }
+
     private void dispatch(Task<JSONObject> task, boolean money) {
         String ticket = owner;
+        long generation = AuthRepository.getInstance().bankGeneration();
         busy.setValue(true);
         message.setValue("Đang xử lý…");
         task.addOnCompleteListener(
                 result -> {
                     AuthRepository.State session = AuthRepository.getInstance().state().getValue();
-                    if (!ticket.equals(owner) || session.profile == null ||
+                    if (!AuthRepository.getInstance().bankCurrent(generation) || !ticket.equals(owner) || session.profile == null ||
                             !ticket.equals(session.profile.uid))
                         return;
                     busy.setValue(false);
@@ -150,6 +170,14 @@ public final class TransactionViewModel extends AndroidViewModel {
                         Exception error = result.getException();
                         String code = error instanceof ApiClient.Failure ?
                                 ((ApiClient.Failure) error).code : "";
+                        if (operationId == null && error instanceof ApiClient.Failure) {
+                            int status = ((ApiClient.Failure) error).status;
+                            if (status == 400 || status == 403 || status == 404 || status == 422 ||
+                                    (status == 409 && !"IDEMPOTENCY_CONFLICT".equals(code))) try {
+                                operation.setValue(new JSONObject().put("state", "REJECTED").put("reason", code).put("payload", payload));
+                                persist();
+                            } catch (org.json.JSONException ignored) { }
+                        }
                         message.setValue(MoneyOperation.problem(code));
                         // A failed confirm may have committed an attempt or a terminal state.
                         // Explicit poll remains available; no automatic new intent.

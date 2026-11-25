@@ -33,6 +33,25 @@ public final class VerifyTransactionFragment extends Fragment {
     private FragmentVerifyTransactionBinding binding;
     private TransactionViewModel model;
     private android.app.Dialog resultDialog;
+    private com.example.monebank.viewmodel.KycViewModel photos;
+    private String proofId, proofOperation;
+    private long proofExpiry;
+    private final androidx.activity.result.ActivityResultLauncher<android.net.Uri> camera = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.TakePicture(), success -> photos.captured(success));
+    private final androidx.activity.result.ActivityResultLauncher<String> permission = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(), allowed -> {
+                if (allowed) captureProof();
+                else photos.error.setValue("CAMERA_DENIED");
+            });
+
+    private void captureProof() {
+        try {
+            java.io.File file = photos.prepareCapture(requireContext().getCacheDir(), com.example.monebank.viewmodel.KycViewModel.SELFIE);
+            camera.launch(androidx.core.content.FileProvider.getUriForFile(requireContext(), requireContext().getPackageName() + ".kyc", file));
+        } catch (java.io.IOException | RuntimeException failure) {
+            photos.discardCapture(); photos.error.setValue("CAMERA_UNAVAILABLE");
+        }
+    }
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle state) {
@@ -50,6 +69,36 @@ public final class VerifyTransactionFragment extends Fragment {
     @Override
     public void onViewCreated(View view, Bundle state) {
         model = new ViewModelProvider(requireActivity()).get(TransactionViewModel.class);
+        photos = new ViewModelProvider(this).get(com.example.monebank.viewmodel.KycViewModel.class);
+        binding.btnSelfie.setOnClickListener(v -> {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(requireContext(), android.Manifest.permission.CAMERA)
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED) captureProof();
+            else permission.launch(android.Manifest.permission.CAMERA);
+        });
+        photos.previews.observe(getViewLifecycleOwner(), images -> {
+            binding.selfiePreview.setImageBitmap(images[1]);
+            binding.selfiePreview.setVisibility(images[1] == null ? View.GONE : View.VISIBLE);
+            render();
+        });
+        photos.reading.observe(getViewLifecycleOwner(), reading -> render());
+        photos.busy.observe(getViewLifecycleOwner(), busy -> render());
+        photos.error.observe(getViewLifecycleOwner(), error -> {
+            if (error != null && !error.isEmpty()) binding.tvResult.setText(R.string.transfer_photo_failed);
+        });
+        binding.btnProof.setOnClickListener(v -> {
+            JSONObject op = model.operation.getValue();
+            if (op == null) return;
+            String id = op.optString("id");
+            photos.proof(id, data -> {
+                JSONObject current = model.operation.getValue();
+                if (current == null || !id.equals(current.optString("id"))) return;
+                proofId = data.optString("proofId"); proofOperation = id;
+                try { proofExpiry = java.time.OffsetDateTime.parse(data.optString("expiresAt")).toInstant().toEpochMilli(); }
+                catch (RuntimeException invalid) { proofExpiry = 0; }
+                render();
+                binding.tvResult.setText(R.string.transfer_photo_ready);
+            });
+        });
         binding.btnConfirm.setOnClickListener(
                 v -> {
                     String otp = binding.editOtp.getText().toString();
@@ -58,10 +107,20 @@ public final class VerifyTransactionFragment extends Fragment {
                         binding.editOtp.setError(getString(R.string.transfer_otp));
                         return;
                     }
-                    model.confirm(otp);
+                    model.confirm(otp, proofId);
                 }
         );
         binding.btnPoll.setOnClickListener(v -> model.poll());
+        com.example.monebank.viewmodel.ServiceViewModel services = new ViewModelProvider(this).get(com.example.monebank.viewmodel.ServiceViewModel.class);
+        binding.btnVnpayCheckout.setOnClickListener(v -> {
+            JSONObject op = model.operation.getValue();
+            if (op != null) services.checkout(op.optString("id"), url -> {
+                if (!isAdded() || binding == null) return;
+                try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))); }
+                catch (android.content.ActivityNotFoundException unavailable) { binding.tvResult.setText("Chưa có trình duyệt. Giữ đơn và tra lại."); }
+            });
+        });
+        services.message.observe(getViewLifecycleOwner(), value -> { if (!value.isEmpty()) binding.tvResult.setText(value); });
         model.busy.observe(getViewLifecycleOwner(), busy -> render());
         model.message.observe(
                 getViewLifecycleOwner(),
@@ -86,7 +145,12 @@ public final class VerifyTransactionFragment extends Fragment {
                     if (ready) {
                         model.bind(session.profile.uid);
                         model.poll();
-                    } else binding.editOtp.setText("");
+                    } else {
+                        binding.editOtp.setText("");
+                        proofId = null; proofOperation = null; proofExpiry = 0;
+                        if (resultDialog != null) resultDialog.dismiss();
+                        resultDialog = null;
+                    }
                 }
         );
     }
@@ -95,15 +159,21 @@ public final class VerifyTransactionFragment extends Fragment {
         if (binding == null) return;
         JSONObject op = model.operation.getValue();
         boolean ready = op != null && "AWAITING_AUTH".equals(op.optString("state"));
+        binding.btnVnpayCheckout.setVisibility(op != null && "PENDING_VNPAY".equals(op.optString("state")) ? View.VISIBLE : View.GONE);
+        boolean high = ready && op.optBoolean("requiresBiometric");
+        if (op == null || !op.optString("id").equals(proofOperation) || System.currentTimeMillis() >= proofExpiry) proofId = null;
+        boolean photoBusy = Boolean.TRUE.equals(photos.busy.getValue()) || Boolean.TRUE.equals(photos.reading.getValue());
+        binding.btnSelfie.setVisibility(high ? View.VISIBLE : View.GONE);
+        binding.btnProof.setVisibility(high ? View.VISIBLE : View.GONE);
+        binding.btnSelfie.setEnabled(!photoBusy);
+        binding.btnProof.setEnabled(!photoBusy && photos.previews.getValue()[1] != null);
         binding.btnConfirm.setEnabled(
-                ready && !Boolean.TRUE.equals(model.busy.getValue()) && !op.optBoolean(
-                        "requiresBiometric"
-                )
+                ready && !Boolean.TRUE.equals(model.busy.getValue()) && !photoBusy && (!high || proofId != null)
         );
         binding.btnPoll.setEnabled(!Boolean.TRUE.equals(model.busy.getValue()));
         if (op != null) {
             binding.tvSnapshot.setText(summary(op));
-            if (op.optBoolean("requiresBiometric")) binding.tvResult.setText(
+            if (high && proofId == null) binding.tvResult.setText(
                     MoneyOperation.problem(
                             "BIOMETRIC_PROOF_REQUIRED"
                     )
@@ -131,9 +201,10 @@ public final class VerifyTransactionFragment extends Fragment {
                 "sourceAccountNumber"
         ) + " → " + p.optString("targetAccountNumber") + "\n" + op.optString(
                 "recipientName"
-        ) + "\nMoneBank · Phí mô phỏng 0 ₫\n" + p.optString("memo") + "\n" + localTime(
-                op.optString("expiresAt")
-        );
+        ) + "\n" + com.example.monebank.model.BankAccount.quoteDescription(op) + "\n"
+                + ("DEMOBANK".equals(p.optString("targetBank")) ? "DemoBank mô phỏng" : "MoneBank")
+                + " · Phí mô phỏng 0 ₫\n" + p.optString("memo") + "\n"
+                + ("AWAITING_AUTH".equals(op.optString("state")) ? localTime(op.optString("expiresAt")) : MoneyOperation.stateLabel(op.optString("state")));
     }
 
     private static void row(
@@ -187,6 +258,9 @@ public final class VerifyTransactionFragment extends Fragment {
                 p.optString("targetAccountNumber") + "\n" + op.optString("recipientName"),
                 false
         );
+        row(fragment, rows, fragment.getString(R.string.product_heading), com.example.monebank.model.BankAccount.quoteDescription(op), false);
+        if ("DEMOBANK".equals(p.optString("targetBank")))
+            row(fragment, rows, "Ngân hàng nhận", "DemoBank mô phỏng · Sau xác thực tiền được giữ đến khi có kết quả đã xác minh. Timeout giữ pending để đối soát.", false);
         row(fragment, rows, fragment.getString(R.string.transfer_demo), p.optString("memo"), false);
         row(
                 fragment,
@@ -231,6 +305,8 @@ public final class VerifyTransactionFragment extends Fragment {
                 )
         );
         result.tvReason.setText(
+                "PAID_REVIEW".equals(op.optString("state")) ? "Đã thanh toán; cấp vé cần xử lý. Giữ mã đơn, liên hệ hỗ trợ. Chưa hoàn tiền." :
+                "PENDING_EXTERNAL".equals(op.optString("state")) ? "Chưa chốt kết quả. Tiền đang được giữ; tra lại cùng yêu cầu. Không tự hoàn khi timeout." :
                 "SUCCEEDED".equals(op.optString("state")) ?
                         fragment.getString(R.string.transfer_demo) : MoneyOperation.problem(
                         op.optString("reason")

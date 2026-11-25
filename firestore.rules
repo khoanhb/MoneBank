@@ -31,6 +31,47 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    function productOwner(accountId, kind) {
+      return active() && get(/databases/$(database)/documents/accounts/$(accountId)).data.ownerUid == request.auth.uid
+        && get(/databases/$(database)/documents/accounts/$(accountId)).data.type == kind;
+    }
+    match /savingsContracts/{accountId} {
+      allow get: if productOwner(accountId, "SAVING") && resource.data.ownerUid == request.auth.uid
+        && resource.data.accountId == accountId;
+      allow list, write: if false;
+    }
+    match /loanContracts/{accountId} {
+      allow get: if productOwner(accountId, "MORTGAGE") && resource.data.ownerUid == request.auth.uid
+        && resource.data.accountId == accountId;
+      allow list, write: if false;
+      match /installments/{number} {
+        allow read: if productOwner(accountId, "MORTGAGE")
+          && get(/databases/$(database)/documents/loanContracts/$(accountId)).data.ownerUid == request.auth.uid;
+        allow write: if false;
+      }
+    }
+    match /policies/{policyId} {
+      allow read: if active() && resource.data.kind in ['SAVING', 'HEAD'];
+      allow write: if false;
+    }
+
+    match /branches/{branchId} {
+      allow read: if active() && resource.data.published == true;
+      allow write: if false;
+    }
+    match /bills/{billId} {
+      allow read: if active() && resource.data.ownerUid == request.auth.uid;
+      allow write: if false;
+    }
+    match /orders/{orderId} {
+      allow read: if active() && resource.data.ownerUid == request.auth.uid;
+      allow write: if false;
+    }
+    match /catalog/{catalogId} {
+      allow read: if active() && resource.data.simulation == true;
+      allow write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

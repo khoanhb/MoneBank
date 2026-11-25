@@ -4,11 +4,11 @@ sequenceDiagram
     participant UI as Android Java / ViewModel
     participant SDK as Firestore Android SDK / Rules
     participant API as Router / security
-    participant S as Transaction service đang dở
+    participant S as Transaction service chuyển tiền và sản phẩm
     participant DB as Firestore
-    participant W as Worker dự kiến
-    participant P as DemoBank API dự kiến
-    Note over KH,P: Thiết kế đích. engine/UI có source dở, chưa nghiệm thu tiền đầu cuối
+    participant W as Worker outbox / lease
+    participant P as DemoBank API + SQLite
+    Note over KH,P: Nội bộ, sản phẩm và DemoBank mô phỏng đã có source. Luồng tiền giữ đầy đủ KYC/TOTP/proof.
     UI->>SDK: Query accounts.ownerUid == UID, Source.SERVER
     SDK->>DB: Kiểm users ACTIVE + role hợp lệ + owner
     DB-->>SDK: Accounts của UID
@@ -26,14 +26,15 @@ sequenceDiagram
     API->>S: UID đã verify. không tin amount/role từ UI
     rect rgb(232, 242, 255)
         Note over S,DB: Một Firestore transaction: mọi read trước write, không gọi provider bên trong
-        S->>DB: Đọc operation, user, factor, nguồn/đích, proof
+        S->>DB: Đọc operation/user/factor/proof + account/fund + contract/policy khi có
+        S->>S: Kiểm quote/hash/date, owner/KYC/type/VND/limits + TOTP/proof
         alt operation đã SUCCEEDED
             DB-->>S: Trả transaction cũ. không trừ tiền / dùng OTP lại
         else OTP/proof/quyền/số dư không hợp lệ
             S-->>API: Reject. không đổi tiền
             Note over S,DB: Attempt sai được lưu có kiểm soát. không write rồi throw làm rollback attempt
-        else Chuyển nội bộ hợp lệ
-            S->>DB: Consume counter/proof + debit/credit + entries + SUCCEEDED + history views mỗi UID
+        else Nội bộ hoặc cash/savings/dịch vụ INTERNAL hợp lệ
+            S->>DB: Consume counter/proof + balance/entries + contract hoặc bill/sold/order + SUCCEEDED + history views mỗi UID
         else Chuyển DemoBank hợp lệ
             S->>DB: Consume auth + reserve tiền + PENDING_EXTERNAL + outbox
         end
@@ -41,8 +42,13 @@ sequenceDiagram
     API-->>UI: Success / rejected / pending theo trạng thái server
     opt Nhánh DemoBank: xử lý ngoài transaction
         W->>DB: Đọc outbox pending
-        W->>P: transferId + payload hash + HMAC / timestamp
-        P->>P: SQLite atomic: nhận đúng một lần theo transferId
+        W->>P: GET transferId, HMAC/timestamp
+        alt Signed TRANSFER_NOT_FOUND
+            W->>P: POST cùng transferId/payload, HMAC/timestamp
+            P->>P: SQLite atomic: receipt + balance + entry, nhận một lần theo transferId
+        else Receipt đã tồn tại
+            P-->>W: Receipt bền vững, không gửi lại
+        end
         alt Đối tác xác nhận thành công
             P-->>W: SUCCEEDED hoặc kết quả cũ cùng payload
             W->>DB: Atomic settle debit + release reserve + ledger + history views
@@ -50,7 +56,7 @@ sequenceDiagram
             P-->>W: REJECTED
             W->>DB: Release reserve + FAILED
         else Timeout / mất response
-            W->>DB: Giữ PENDING. lên lịch đối soát cùng transferId
+            W->>DB: Giữ PENDING và reserved. Lease/backoff/restart tiếp tục cùng transferId
             W->>P: Query trạng thái trước retry
         end
     end
@@ -65,4 +71,16 @@ sequenceDiagram
         API->>DB: Đọc kết quả bền vững
         DB-->>API: Kết quả đã lưu
         API-->>UI: Kết quả đã lưu. không tự sinh key/lệnh mới
+    end
+
+    Note over UI,DB: Điện/nước/topup/phim là mô phỏng. Không reservation: INTERNAL capacity cùng debit · VNPay kiểm capacity lúc IPN/QUERYDR đã xác minh. Return không settle.
+
+    opt Đơn phim VNPAY, dùng cùng KYC/TOTP/proof
+        UI->>API: confirm order (không debit checking)
+        API->>DB: Atomic authorized pending + consume factor/proof + history
+        UI->>API: checkout cùng order/ref
+        API-->>UI: URL sandbox ký HMAC-SHA512, TTL15phút
+        Note over UI,DB: Return/browser chỉ hiển thị, server re-read. Đóng browser/TTL không tự fail.
+        API->>DB: IPN hoặc QUERYDR đã xác minh: PAID + sold/fulfillment + history atomic
+        Note over API,DB: Hết vé hoặc callback sau suất: PAID_REVIEW, không mất payment, không tự refund. Duplicate ACK02.
     end

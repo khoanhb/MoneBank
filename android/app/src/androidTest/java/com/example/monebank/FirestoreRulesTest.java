@@ -220,6 +220,52 @@ public class FirestoreRulesTest {
     }
 
     @Test
+    public void m4bContractsSchedulesPoliciesOwnerAndNoClientWrites() throws Exception {
+        login("m4b");
+        assertEquals("OPEN", await(db.document("savingsContracts/m4b-sdk-saving").get(Source.SERVER)).getString("state"));
+        assertEquals(6, await(db.collection("loanContracts/m4b-sdk-loan/installments").orderBy("sequence").get(Source.SERVER)).size());
+        assertTrue(await(db.collection("policies").whereEqualTo("kind", "SAVING").get(Source.SERVER)).size() > 0);
+        denied(db.document("accounts/demo-cash-vault").get(Source.SERVER));
+        denied(db.document("savingsContracts/m4b-saving-37").get(Source.SERVER));
+        denied(db.collection("savingsContracts").get(Source.SERVER));
+        denied(db.collection("loanContracts").get(Source.SERVER));
+        denied(db.document("savingsContracts/m4b-sdk-saving").update("balanceVnd", 9));
+        denied(db.document("loanContracts/m4b-sdk-loan/installments/001").update("status", "PAID"));
+        denied(db.document("policies/client-policy").set(Collections.singletonMap("kind", "SAVING")));
+        login("other");
+        denied(db.document("savingsContracts/m4b-sdk-saving").get(Source.SERVER));
+        denied(db.document("loanContracts/m4b-sdk-loan").get(Source.SERVER));
+        denied(db.collection("loanContracts/m4b-sdk-loan/installments").get(Source.SERVER));
+        login("officer");
+        denied(db.document("savingsContracts/m4b-sdk-saving").get(Source.SERVER));
+        denied(db.document("policies/client-policy").set(Collections.singletonMap("kind", "SAVING")));
+    }
+
+    @Test
+    public void servicesOwnerCatalogAndServerOnlyPayment() throws Exception {
+        login("owner");
+        assertEquals(1, await(db.collection("bills").whereEqualTo("ownerUid", "sdk-owner").get(Source.SERVER)).size());
+        assertEquals("UNPAID", await(db.document("bills/sdk-service").get(Source.SERVER)).getString("state"));
+        assertEquals(1, await(db.collection("orders").whereEqualTo("ownerUid", "sdk-owner").get(Source.SERVER)).size());
+        assertTrue(await(db.collection("catalog").whereEqualTo("simulation", true).get(Source.SERVER)).size() > 0);
+        denied(db.collection("bills").get(Source.SERVER));
+        denied(db.collection("orders").get(Source.SERVER));
+        denied(db.document("bills/sdk-service").update("state", "PAID"));
+        denied(db.document("orders/sdk-service").update("paymentMethod", "VNPAY"));
+        denied(db.document("catalog/sdk-service").update("unitPriceVnd", 1));
+        denied(db.document("catalog/sdk-service").update("sold", 1));
+        denied(db.document("catalog/sdk-private").get(Source.SERVER));
+        for (String label : new String[]{"other", "officer", "locked"}) {
+            login(label);
+            denied(db.document("bills/sdk-service").get(Source.SERVER));
+            denied(db.document("orders/sdk-service").get(Source.SERVER));
+        }
+        auth.signOut();
+        denied(db.document("catalog/sdk-service").get(Source.SERVER));
+        denied(db.document("orders/sdk-service").get(Source.SERVER));
+    }
+
+    @Test
     public void cachedProfileDoesNotAuthorizeOfflineOrNextUid() throws Exception {
         login("owner");
         TaskCompletionSource<DocumentSnapshot> ready = new TaskCompletionSource<>();

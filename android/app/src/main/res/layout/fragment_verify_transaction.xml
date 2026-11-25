@@ -25,6 +25,9 @@
                 android:layout_marginTop="8dp"
                 android:accessibilityLiveRegion="polite" />
 
+        <ImageView android:id="@+id/selfiePreview" android:layout_width="match_parent" android:layout_height="180dp" android:contentDescription="@string/transfer_capture_photo" android:visibility="gone" android:scaleType="fitCenter" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnSelfie" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/transfer_capture_photo" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnProof" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/transfer_verify_photo" />
         <EditText
                 android:id="@+id/editOtp"
                 android:layout_width="match_parent"
@@ -54,6 +57,7 @@
                 android:text="@string/transfer_poll"
                 android:layout_marginTop="8dp" />
 
+        <Button android:id="@+id/btnVnpayCheckout" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/vnpay_checkout" />
         <TextView
                 android:id="@+id/tvResult"
                 android:layout_width="match_parent"

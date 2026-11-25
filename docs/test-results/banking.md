@@ -50,7 +50,7 @@ Khởi động emulators bằng firebase.json với project demo-monebank-test, 
 python -m pytest backend/tests -q
 ```
 
-Backend HTTP cho Android emulator dùng host alias 10.0.2.2:8000. BankingFlowTest có ba bài `customersOfficerCreatesCustomerAndThreeAccountsUi`, `customersStaleBusinessResponseAnd401Guard`, `customersLostResponseRecreateAndResumeSameRequest`. Bật m1Emulator=true,m2Emulator=true. Bài process mới dùng thêm m1Persistence=true. Lượt lưu bật m1PersistKeep=true,m2PersistKeep=true, force-stop, rồi chạy `customersRestoreUnknownRequestAfterProcessReopen` với m2Persistence=true và không bật hai cờ Keep. Không bật cloud test cùng bài emulator.
+Backend HTTP cho Android emulator dùng host alias 10.0.2.2:8000. BankingFlowTest có ba bài `customersOfficerCreatesCustomerAndThreeAccountsUi`, `customersStaleBusinessResponseAnd401Guard`, `customersLostResponseRecreateAndResumeSameRequest`. Bật cờ kiểm emulator,cờ kiểm emulator. Bài process mới dùng thêm cờ kiểm emulator. Lượt lưu bật cờ kiểm emulator,cờ kiểm emulator, force-stop, rồi chạy `customersRestoreUnknownRequestAfterProcessReopen` với cờ kiểm emulator và không bật hai cờ Keep. Không bật cloud test cùng bài emulator.
 
 Saving/mortgage mới chỉ là account khung chưa cấp vốn/giải ngân. Chưa có công thức lãi/hợp đồng/lịch trả. Engine tiền, TOTP và KYC review chưa được nghiệm thu. RSA thật đã có kiểm backend cloud. Natural token expiry vẫn chưa chờ một giờ, xem [kết quả xác thực](authentication.md).
 
@@ -68,7 +68,7 @@ Bộ backend cloud qua TestClient đạt **21/21 kiểm tra**, dùng Auth/Firest
 | P03 | Tiêm lỗi trong process QA tại đủ năm ranh giới Auth/Firestore. Phản hồi 503. Retry về DONE, giữ desiredUid/accountId và đúng một account. Auth disabled trước enable. Sau enable nhưng trước final commit, `/me` trả 403 |
 | P04 | Hai yêu cầu ép cùng số: 200/503. Retry vẫn 200/503, chỉ một account và một reservation commit. Không ép số trong runtime sản phẩm |
 | P05 | Self update bền vững, stale version 409. NV thiếu lý do 422. Lý do/actor/changedFields đúng trong audit |
-| A04–A06 | Hai KH chỉ xem account của mình. Query UID không đổi principal. API NV trả 403 cho KH. Tám trường cấm bị 422 và profile giữ nguyên. Mở account kèm balance bị 422 |
+| A04-A06 | Hai KH chỉ xem account của mình. Query UID không đổi principal. API NV trả 403 cho KH. Tám trường cấm bị 422 và profile giữ nguyên. Mở account kèm balance bị 422 |
 | Query/rules | Email, phone, owner và audit query chạy trên cloud. Cả NV/KH bị deny direct Firestore read/list/write |
 | P06 | Năm account của A/B sau kiểm collision đều balance/reserved 0, KYC_PENDING. Sau collision A có thêm một CHECKING QA, không mâu thuẫn số ba account ở lượt Android trước đó. Không seed tiền hoặc nâng KYC cloud |
 
@@ -81,7 +81,7 @@ Nghiệp vụ hồ sơ/provisioning/account đã nghiệm thu emulator và cloud
 
 Đã cập nhật giao diện hiện có sang tối cố định, giữ Java/XML/ViewBinding và cấu trúc thư mục. Logo giữ nguyên asset/màu/tỷ lệ. Toolbar tách biểu tượng và tên bằng khoảng12dp. Login dùng “Xin chào!”, bỏ hướng dẫn kiểm tra quyền truy cập mặc định. Chữ dùng cùng hệ sans-serif, tiêu đề20sp, nội dung16sp, nhãn14sp. Nút chính căn giữa với màu xanh/chữ trắng, phân biệt nút phụ và giữ trạng thái disabled/ripple.
 
-Home nhấn card đầu theo thứ tự dữ liệu hiện có, không cộng gốc tiết kiệm hoặc dư nợ vào tiền khả dụng. Detail, review, kết quả và thông tin hỗ trợ chia khung nhãn–giá trị chỉ đọc. Không thêm input hoặc bước nghiệp vụ. Họ tên dùng displayName đã có của hồ sơ trong cùng phiên khi sẵn dữ liệu, chưa có thì dùng lời chào chung. Không gọi thêm API hoặc suy từ email.
+Home nhấn card đầu theo thứ tự dữ liệu hiện có, không cộng gốc tiết kiệm hoặc dư nợ vào tiền khả dụng. Detail, review, kết quả và thông tin hỗ trợ chia khung nhãn-giá trị chỉ đọc. Không thêm input hoặc bước nghiệp vụ. Họ tên dùng displayName đã có của hồ sơ trong cùng phiên khi sẵn dữ liệu, chưa có thì dùng lời chào chung. Không gọi thêm API hoặc suy từ email.
 
 Build assembleDebug/assembleDebugAndroidTest/lintDebug đạt. Lint0 lỗi và57 cảnh báo. testDebugUnitTest là NO-SOURCE, không tính là test đã qua. Backend emulator59/59 trong20,36giây. Bộ Android hiện có9/9 trong118,13giây. Sau chỉnh khoảng cách/nút kiểm lại hai luồng chức năng2/2. Sau chia khung trên APK cuối kiểm lại luồng tạo/sửa khách hàng, ba loại tài khoản, detail, hồ sơ, review và kết quả1/1 trong48,809giây. Các lượt kiểm lại có phạm vi chồng lặp, không cộng thành test mới. Bốn lượt lưu/khôi phục process phiên và provisioning đã đạt trước thay đổi layout chia khung. Không thay logic phục hồi hoặc requestId.
 
@@ -100,10 +100,89 @@ Android API37 với Firebase cloud thật: ca đọc SDK của ba tài khoản �
 
 Build app/test và lint đạt. Lint0lỗi/9cảnh báo nền. Sơ đồ class đã render sau cập nhật trách nhiệm SDK. API37/Auth+Firestore emulator đạt7/7 trong71,164giây, gồm luồng NV tạo/sửa KH và mở ba account, KH xem Home/detail/profile và lưu/tải lại địa chỉ, khôi phục cùng provisioning request sau mất response, guard SDK/generation, owner query, role/status, mobile write deny và offline/cache/UID. Sau đó luồng NV/KH trên test APK bổ sung click ô địa chỉ đạt1/1 trong50,088giây. Đây là kiểm lại cùng luồng, không cộng thành ca nghiệp vụ mới.
 
-Đã xem ảnh View runtime của Home/account detail/profile và kết quả provisioning trên API37 ở font mặc định. Palette theo role/destination giữ nguyên, trạng thái0/KYC_PENDING và chưa cấp vốn/hợp đồng hiển thị đúng. Chưa nhận đã kiểm đầy đủ font lớn, TalkBack, máy thật hoặc toàn dải API26–37. SDK cloud độc lập UI không thay nghiệm thu đầy đủ giao diện.
+Đã xem ảnh View runtime của Home/account detail/profile và kết quả provisioning trên API37 ở font mặc định. Palette theo role/destination giữ nguyên, trạng thái0/KYC_PENDING và chưa cấp vốn/hợp đồng hiển thị đúng. Chưa nhận đã kiểm đầy đủ font lớn, TalkBack, máy thật hoặc toàn dải API26-37. SDK cloud độc lập UI không thay nghiệm thu đầy đủ giao diện.
 
 
 Hồi quy API33 trên cùng app source: SDK/generation, hồ sơ lưu/tải lại với IME thực sự hiển thị và xoay màn hình/chặn phiên cũ đạt trong lượt160,766giây. Ca UI NV/KH của lượt đó dừng ở login vì thiếu window focus trước thao tác đưa cửa sổ ra trước. Đã chạy riêng lại đúng ca này, đạt1/1 trong115,915giây. Tổng bốn ca được chọn đã có kết quả đạt, không coi lượt đầu là4/4. Cấu hình bật bàn phím mềm khi có bàn phím cứng được trả về giá trị cũ bằng finally. Ảnh View có IME/insets đã được xem thủ công, không dùng assertion màu hoặc ma trận screenshot.
 
 
 IME API37: ca profileImeCanSaveAndReloadServerView đạt1/1 trong29,142giây. Test xác nhận WindowInsets báo IME đang hiện trước thao tác lưu, tiếp tục scroll đến nút lưu, tải lại và so địa chỉ với view đọc bằng SDK server. Đã xem ảnh View/insets, không suy việc focus ô nhập là IME đã mở. Thiết lập bàn phím thử nghiệm đã được trả lại. Không dùng kết quả này để nhận đã kiểm mọi kích thước/font hoặc bàn phím của máy thật.
+
+
+## eKYC, TOTP và proof
+
+Kiểm từ 09-16/11/2026 trên Firebase Emulator cô lập và Firebase cloud bằng ba tài khoản thử hiện có. Backend chạy local kết nối Firebase, ảnh demo công khai được lưu riêng ngoài repository.
+
+| Phạm vi | Kết quả đã kiểm |
+|---|---|
+| Backend | 38/38 ca trong 39,43 giây. Ảnh sai type/size/no-face/multi-face/mismatch/model thiếu, owner/NV, từ chối/nộp lại/duyệt, account pending/locked, audit/version, proof binding/TTL và consume cùng engine |
+| TOTP backend | Enroll/activate bằng mã TOTP tính ở fixture, encryption, sai/hết hạn/replay/lockout/recent-login, pending recovery có version, factor legacy, hai recovery đồng thời chỉ một request thắng |
+| Android API37 | eKYC chọn ảnh/hủy picker, FileProvider, preview/rotation, nộp và NV duyệt đạt 1/1 trong 44,868 giây. Nhóm KYC/TOTP/lifecycle/phiên/Rules đạt 5/5 trong 113,29 giây |
+| Android API37 sau chỉnh toolbar | KYC rotation/foreground và hai ca phiên đạt 3/3 trong 96,764 giây |
+| Android API33 | Bốn ca KYC/TOTP/phiên đạt 4/4 trong 103,317 giây. Test APK cuối sau bỏ assert màu mới đạt 2/2 ca KYC/TOTP trong 28,31 giây |
+| Android SDK với cloud | 1/1 trong 25,613 giây. Ba tài khoản giữ UID/role, hai KH đọc clientProfiles Source.SERVER với KYC APPROVED và TOTP chưa đăng ký |
+| API local kết nối cloud | KH A từ chối/nộp lại rồi NV duyệt, KH B nộp rồi NV duyệt. Ảnh chỉ owner/NV, KH đối tác bị từ chối. Account balance/reserved giữ nguyên. Có cấp proof cho draft lớn, không confirm tiền |
+| Build và lint | App/test APK build đạt. Lint cuối 0 lỗi, 9 cảnh báo nền |
+
+Ảnh runtime đã được xem thủ công trên API37 và API33 ở font mặc định. Đã sửa màu chữ khi khôi phục màn KYC/Hồ sơ trong lúc kiểm phiên, cùng tint nút Back của MaterialToolbar. Các assert màu thêm trong ca KYC đã được bỏ theo quy trình kiểm giao diện thủ công. Sơ đồ class đã cập nhật và render kiểm cú pháp.
+
+Các lượt trước có timeout mạng emulator và hộp thoại ANR Launcher/System UI giữ focus. Sau adb reverse và đóng hộp thoại, các ca nêu trên đã chạy đạt. Test rate-limit dùng IP fixture riêng theo lượt để tránh dữ liệu limiter của clock cố định bị trùng khi chạy lại.
+
+Chưa nghiệm thu authenticator trên điện thoại riêng cho luồng enrollment mới, camera thật/cấp-từ chối quyền/cancel trên máy thật, font lớn và TalkBack. Mã sinh ở fixture không thay bằng chứng dùng authenticator riêng. Hai tài khoản cloud vẫn chưa enroll/confirmed TOTP. Giao dịch tiền đầu cuối và dùng proof trong luồng Android đầy đủ còn thuộc nghiệm thu luồng giao dịch.
+
+
+## chuyển tiền và lịch sử - chuyển nội bộ và lịch sử, 16/11/2026
+
+Triển khai theo plan hiện hành, độc lập với phần người dùng còn nghiệm thu xác thực trên thiết bị thật. Giữ nguyên KYC/TOTP/proof; không commit, push, deploy hoặc ghi dữ liệu cloud.
+
+| Phạm vi | Kết quả |
+|---|---|
+| Backend toàn bộ | 102 passed, 2 skipped (64,50 giây), Firebase demo-monebank-test. Hai skip thuộc probe có opt-in riêng; không quy thành pass |
+| Engine source cuối | 29/29 (11,98 giây). Thêm SELF cùng owner, cursor timestamp trùng, poll expiry, rollback history giữ nguyên tiền/TOTP/proof |
+| Build/lint cuối | assembleDebug/assembleDebugAndroidTest/lintDebug đạt; 0 lỗi, 9 cảnh báo nền, không baseline/suppression mới |
+| API37 tiền/history/proof | 1/1 (52,129 giây, source cuối). Form/lookup/draft/review, recreation giữ operationId, xác nhận TOTP fixture, 1.000.000/200.000 chuyển 100.000 → 900.000/300.000, detail chỉ entry sở hữu, SDK account/month/history. Giao dịch 11 triệu khóa confirm khi chưa proof, đối chiếu ảnh demo thật qua model, cấp proof rồi TOTP, số dư nguồn 9 triệu |
+| API37 Rules | 11/11 (5,247 giây). UID/account/month/cursor, deny raw ledger/private collections/mobile writes/UID khác |
+| Manifest/secret | Candidate thuộc allowlist176; scanner không thấy marker và không trùng giá trị secret local trong RAM; index Git rỗng |
+
+Evidence local nằm ngoài repository: bằng chứng local lưu riêng, bằng chứng local lưu riêng, bằng chứng local lưu riêng, bằng chứng local lưu riêng, bằng chứng local lưu riêng. Sơ đồ class đã cập nhật và render kiểm cú pháp ra bằng chứng local lưu riêng.
+
+Các lần kiểm đầu gặp host alias API37 không tới API local, đã dùng adb reverse. Process-recovery probe ban đầu thất bại vì cleanup mặc định signOut xóa recovery; kiểm giữ phiên cần cờ kiểm emulator ở lượt trước force-stop. AVD API33 phải chờ sys.boot_completed và service package trước cài APK; lần cài quá sớm không được tính là kết quả ứng dụng.
+
+Kiểm proof Android sử dụng ảnh demo công khai david2.jpg đã dùng ở xác thực trên thiết bị thật, KYC customer duyệt qua API local; TOTP được sinh trong bộ test và không lưu/log/chụp URI/OTP. Đây không phải nghiệm thu authenticator riêng hoặc camera thật. Không fixture APPROVED/số dư trên cloud. Chưa deploy index history; emulator không chứng minh composite index cloud. History cũ chưa có view không được backfill tự động.
+
+
+Hồi quy API33 đã đạt1/1 trong44,928giây cho tiền nhỏ + proof11triệu. Process pending qua hai lần chạy với force-stop đạt1/1 (9,012giây) và1/1 (7,112giây), giữ cùng operationId. Lần đầu probe proof trên API33 phát hiện parse expiry offset bằng Instant.parse không tương thích; đã đổi OffsetDateTime. Xem ảnh phát hiện theme restoration và spinner adapter dùng context Activity; đã mở rộng guard giữ màn chuyển tiền và lịch sử khi CHECKING (shell vẫn ẩn đến READY) và dùng context theo màn. History đã dùng TransactionAdapter/item_transaction theo manifest, cùng style card hiện có; không thay palette. API33 đã kiểm luồng nghiệp vụ trước chỉnh trình bày card cuối; bản trình bày cuối kiểm trên API37.
+
+
+API37 source cuối: ca tiền nhỏ/proof/history đạt1/1 trong52,129giây; pending trước force-stop đạt1/1 trong23,319giây và process mới restore đạt1/1 trong17,709giây. Một lượt cuối bị báo Process crashed (không lấy được Java crash); lượt sau Espresso mất focus, dumpsys xác nhận Application Not Responding của com.android.systemui. Sau chọn Wait trên đúng hộp thoại hệ thống, ca tiền/proof chạy riêng đã đạt. Không bỏ assert, tăng quyền hoặc hạ kiểm nghiệp vụ để qua test.
+
+
+Ca riêng chế độ kiểm emulator riêng trên API37 đạt1/1 trong24,118giây, chờ SDK có hàng cả trước/sau recreation. Đã xem ảnh bằng chứng local lưu riêng: spinner/month, card giao dịch/số tiền/đối tác/thời gian đọc được, dùng palette hiện hành. Ảnh cũ chụp trong loading không được dùng để kết luận danh sách trống. Source cuối và test APK build/lint đạt,9cảnh báo nền. Scanner cuối139candidate,125file text so secret RAM không trùng, diff check đạt và index rỗng. Evidence/ảnh/model/key giữ local ngoài Git; runtime thử nghiệm đã dừng sau kiểm.
+
+
+## tiết kiệm, khoản vay và quỹ mô phỏng - sản phẩm và quỹ hữu hạn, 17/11/2026
+
+Phạm vi local/emulator theo chỉ thị người dùng: savings mở/tất toán toàn bộ, snapshot policy version/hiệu lực, mortgage hợp đồng/lịch import MONTHLY/FORTNIGHTLY, cash checking qua quỹ đối ứng hữu hạn. Tái sử dụng chốt confirm/TOTP/proof/ledger/history của chuyển tiền và lịch sử. Chưa commit/push/deploy; không đổi số dư/KYC cloud, không đánh dấu nghiệm thu thiết bị riêng xác thực trên thiết bị thật hoàn tất.
+
+| Kiểm | Kết quả quan sát |
+|---|---|
+| Backend toàn bộ trước lượt source cuối | 112 passed, 2 skipped, 68,25 giây (`bằng chứng local lưu riêng`). Hai skip là probe opt-in, không tính pass |
+| Engine chuyển tiền và lịch sử hồi quy | 29/29,32,31 giây (`bằng chứng local lưu riêng`). Lượt đầu emulator còn contention có3ca503; chạy lại sau ổn định đã đạt, không đổi cửa sổ TOTP/retry boundary |
+| B01-B05/account source cuối | 16/16,8,41 giây (`bằng chứng local lưu riêng`); lãi độc lập/leap/half-up, policy snapshot, early/maturity cap, quote qua ngày, owner/KYC/type, finite fund và rollback contract/history/auth |
+| Source cuối sau restart emulator | 90 passed,2skip,22lỗi setup vì Auth9099 chưa ready. Sau xác nhận Auth ready, chạy lại toàn bộ access đạt37/37,4giây (`bằng chứng local lưu riêng`); có15ca trùng lượt90, không cộng thành127ca riêng |
+| Cash race bổ sung | Hai lệnh800.000 trên quỹ1triệu: chỉ một thành công; quỹ còn200.000, checking1.800.000; counter mới cho lệnh còn lại bị từ chối vì quỹ thiếu (`bằng chứng local lưu riêng`) |
+| Android API37 sản phẩm | 1/1,103,728giây. Nạp200.000 → mở saving500.000 → tất toán toàn bộ → rút100.000, cả4lệnh đều TOTP, SDK contract/history/loan và rotation |
+| Android API37 policy | 1/1,16,649giây. NV công bố policy mới bằng UI; đăng nhập KH đọc lại contract giữ nguyên policyId/version/rate |
+| API37 Rules | 12/12,5,952giây. Owner contract/type/account/schedule, policy đọc công bố; deny UID khác, NV đọc contract KH, mọi mobile write, quỹ/raw ledger |
+| Build/lint | assembleDebug/assembleDebugAndroidTest/lintDebug đạt;9cảnh báo nền, không suppression/baseline mới |
+
+Ví dụ độc lập:1triệu,400bps,[29/02/2024,31/03/2024) có31ngày →3.397đ.1825đ,1000bps,1ngày →0,5đ làm tròn1đ. [31/01/2024,30/04/2024) chia tháng có1/29/31/29ngày, dự kiến110/3178/3397/3178đ. Loan1.000.003đ,1200bps,3kỳ từ31/01/2024: due29/02,31/03,30/04; gốc333334/333334/333335; lãi9534/6795/3288. Fortnightly từ31/01 đúng14/02,28/02,13/03, không phải nửa tháng.
+
+Đã xem ảnh API37 savings/loan/policy trong AI-chat/qa/cờ kiểm emulator-api37-*.png. Lượt source cuối giữ nhãn rate NV khi ô có giá trị và dùng trạng thái/công thức tiếng Việt. Năm sơ đồ đã cập nhật, PNG render nằm tại AI-chat/qa/cờ kiểm emulator-{architecture,class-diagram,database,transfer-sequence,use-cases}.png.
+
+Lượt API33 trước tạm dừng: sản phẩm/policy báo RootViewWithoutFocusException; Rules12/12 trong5,644giây. Không tính hai ca mất focus là pass. Khi tiếp tục, kiểm runtime đã dừng rồi khởi động lại emulator/fixture local, xác nhận boot và focus trước chạy lại.
+
+Giới hạn: loan chỉ là contract/schedule import mô phỏng, không origination/repayment/trả trước hạn. Không savings rút một phần hoặc tái dùng account đã đóng; mở account mới theo hồ sơ và tài khoản. Lãi tháng dự kiến không là lãi đã hạch toán; lãi chỉ trả khi tất toán, có interestPostings theo tháng thực trả. Quỹ lãi thiếu thì giữ contract/money/auth, không tự cấp vốn. Chưa deploy Rules/index/API hoặc migration cloud; emulator không chứng minh index cloud. Authenticator riêng/camera thật và font lớn/TalkBack vẫn cần nghiệm thu riêng.
+
+
+**Chốt sau tiếp tục:** API33 bản cuối đạt sản phẩm1/1 trong89,147giây (`bằng chứng local lưu riêng`) và policy giữ snapshot1/1 trong17,14giây (`bằng chứng local lưu riêng`). Đã lấy/xem ảnh savings và policy API33: số dư/rate/kỳ hạn/snapshot và nhãn field luôn hiện đúng theme. API33 Rules đã đạt12/12 trong5,644giây ở lượt trước. Cash race bổ sung đạt1/1; nguồn quỹ riêng theo UID fixture, không dùng quỹ Android để kiểm race. Tổng phạm vi đã qua gồm112ca của suite trước và1ca cash race mới; các lượt source cuối/chạy lại nêu rõ ở bảng, không cộng các lượt trùng. Scanner139candidate/manifest176,125file text không trùng secret local; diff check đạt, index Git rỗng. Runtime kiểm đã dừng, giữ source/log/evidence/key local. tiết kiệm, khoản vay và quỹ mô phỏng hoàn tất phạm vi code và emulator; chưa nghiệm thu thiết bị thật hoặc cloud/deploy.

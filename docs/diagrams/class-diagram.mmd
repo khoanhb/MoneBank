@@ -72,6 +72,35 @@ classDiagram
         class ProfileViewModel {
             +load()
             +save(address)
+            +loadTotp()
+            +enrollTotp()
+            +activateTotp(otp)
+        }
+        class KycFragment {
+            +onViewCreated()
+            +onDestroyView()
+        }
+        class KycViewModel {
+            +refresh(officer)
+            +assist(uid)
+            +picked(resolver, uri)
+            +prepareCapture(cache, kind)
+            +submit()
+            +review(decision, reason)
+        }
+        class KycCase {
+            +String id
+            +String status
+            +int version
+            +canSubmit() boolean
+        }
+        class KycServiceModule {
+            <<module_kyc_service_py>>
+            +submit()
+            +review()
+            +case_for()
+            +issue_proof()
+            +valid_proof()
         }
         class OfficerViewModel {
             +find(query)
@@ -105,6 +134,9 @@ classDiagram
             <<module_security_py>>
             +principal(request, bearer) dict
             +officer(principal) dict
+            +factor_status(db, uid) dict
+            +enroll_totp(db, user, replace_version)
+            +activate_totp(db, user, code, version)
         }
         class DatabaseModule {
             <<module_database_py>>
@@ -128,6 +160,12 @@ classDiagram
     SessionFragments --> ScreenNavigator
     AccountViewModel --> BankRepository
     ProfileViewModel --> BankRepository
+    MainActivity --> KycFragment : NavHost
+    KycFragment --> KycViewModel
+    KycViewModel --> BankRepository
+    KycViewModel --> KycCase
+    ApiClient --> KycServiceModule : API qua banking router
+    KycServiceModule --> DatabaseModule : case/profile/account/audit transaction
     OfficerViewModel --> BankRepository
     BankRepository --> AuthRepository
     SessionFragments --> AccountAdapter
@@ -146,11 +184,11 @@ classDiagram
     UsersRouter --> SessionResponse : response_model
     SecurityModule --> DatabaseModule : db trong app.state
 
-    namespace EngineDangHoanThien {
+    namespace TransactionAndProducts {
         class TransactionViewModel {
             +bind(uid)
             +draft(body)
-            +confirm(otp)
+            +confirm(otp, proofId)
             +poll()
         }
         class TransactionRepository {
@@ -178,18 +216,18 @@ classDiagram
     TransactionRepository ..> BankAccount
     ApiClient --> TransactionServiceModule : API qua banking router
     TransactionServiceModule ..> SecurityModule
+    TransactionServiceModule ..> KycServiceModule : valid_proof va consume cung commit
     TransactionServiceModule ..> DatabaseModule
 
-    note for LoginActivity "Hiện có: Firebase → /me → shell theo role. Không mặc định role khi thiếu profile. SessionFragments là nhóm năm Fragment thật, Home/Profile/Officer có nghiệp vụ hồ sơ/account. Services/History còn khung. AccountDetail/CustomerEditor là Fragment con có guard."
+    note for LoginActivity "Hiện có: Firebase token refresh → clientProfiles Source.SERVER → shell theo role. Không mặc định role khi thiếu profile. SessionFragments là nhóm năm Fragment thật, Home/Profile/Officer có nghiệp vụ hồ sơ/account. History đã đọc SDK; Services còn khung. AccountDetail/CustomerEditor là Fragment con có guard."
     note for MainModule "Các node có stereotype module là module Python, không phải class đã được tạo. HealthResponse / OfficerCheckResponse cũng đã có trong schemas.py."
-    note for TransactionServiceModule "Engine và UI transfer đã có source dở. Chưa nghiệm thu tiền đầu cuối. transaction_detail còn leak balanceAfter đối tác cần sửa cùng migration history."
+    note for TransactionServiceModule "chuyển tiền: tiền/ledger/history whitelist theo UID cùng commit. Detail không lộ balance đối tác. TOTP/proof consume nguyên tử; emulator đã kiểm, thiết bị riêng còn chờ."
 
     namespace ThietKeDocSDKVaAI {
         class TransactionRecord {
-            <<planned>>
-            +String transactionId
-            +long amountVnd
-            +String status
+            +JSONObject data
+            +title() String
+            +detail() String
         }
         class FirebaseFirestore {
             <<FirebaseSDK>>
@@ -203,8 +241,7 @@ classDiagram
             +cachedProfileDoesNotAuthorizeOfflineOrNextUid()
         }
         class ChatRepository {
-            <<planned>>
-            +generateContent() Future
+            +ask(context, question, permitted) Future
         }
         class FirebaseAI {
             <<FirebaseSDK>>
@@ -213,26 +250,33 @@ classDiagram
     }
     FirestoreRulesTest --> FirebaseFirestore : named app / emulator / memory cache
     AuthRepository --> FirebaseFirestore : refresh + clientProfiles server-read
-    BankRepository --> FirebaseFirestore : profile/account Source.SERVER
-    BankRepository ..> TransactionRecord : thiết kế map history view
-    ChatRepository ..> FirebaseAI : thiết kế Gemini Developer API / App Check
-    note for FirebaseFirestore "Phiên/profile/account đọc SDK với UID/generation guard. View phiên và Rules đã triển khai cloud. NV provisioning và mọi lệnh ghi giữ API Admin. History view còn thiết kế."
+    BankRepository --> FirebaseFirestore : profile/account/history Source.SERVER
+    BankRepository ..> TransactionRecord : map history view
+    ChatRepository --> FirebaseAI : Gemini Developer API / App Check
+    note for FirebaseFirestore "Phiên/profile/account đọc SDK với UID/generation guard. View phiên và Rules đã triển khai cloud. NV provisioning và mọi lệnh ghi giữ API Admin. History view đã ghi cùng tiền trong emulator chuyển tiền, chưa deploy cloud."
 
-    namespace ThietKeMapsVaRoutes {
+    namespace MapsVaRoutes {
+        class Branch {
+            +String id
+            +String name
+            +double longitude
+            +double latitude
+            +boolean entranceVerified
+        }
         class MapFragment {
-            <<planned>>
+            <<implemented>>
         }
         class MapViewModel {
-            <<planned>>
+            <<implemented>>
         }
         class IntegrationRepository {
-            <<planned>>
+            <<Firestore_reads_and_routing>>
         }
         class MapView {
-            <<MapLibreSDK_debug_only>>
+            <<MapLibreSDK>>
         }
         class IntegrationServiceModule {
-            <<planned_integration_service_py>>
+            <<services_and_walking_routes>>
         }
         class HeiGITRoutesAPI {
             <<external>>
@@ -241,14 +285,84 @@ classDiagram
     MapFragment ..> MapViewModel
     MapFragment ..> MapView : native map / markers
     MapViewModel ..> IntegrationRepository
-    IntegrationRepository ..> FirebaseFirestore : planned branches read after Rules
+    IntegrationRepository ..> FirebaseFirestore : published branches / Source.SERVER
     IntegrationRepository ..> ApiClient : trusted routing endpoint
-    ApiClient ..> IntegrationServiceModule : planned integration router
+    ApiClient ..> IntegrationServiceModule : integrations router
     IntegrationServiceModule ..> HeiGITRoutesAPI : server key / foot-walking / shortest
-    note for HeiGITRoutesAPI "Endpoint mới trả 5 tuyến foot-walking/shortest tại POI Việt Nam. Cổng vào và luồng ứng dụng chưa nghiệm thu."
-    note for MapView "SDK13.7.1 OpenGL debug spike. MapFragment/luồng vị trí chưa nối. Kiểm API37, native64bit alignment16KB. Firebase Spark."
+    note for HeiGITRoutesAPI "So toàn tập 5 POI: 3 tuyến hợp lệ, 2 NO_ROUTE. Cổng chưa xác minh; nearest=null, PARTIAL."
+    note for MapView "SDK13.7.1 OpenGL, Java/XML/ViewBinding. Foreground permission/GPS/lifecycle. Alignment64bit16KB không thay runtime16KB."
 
+    MapViewModel ..> Branch : published set
     class MapLibreTest {
         <<nested_instrumentation_opt_in>>
     }
     MapLibreTest ..> MapView : renderer / native cache / lifecycle
+
+    class TransactionAdapter {
+        +append(list, record, open)
+    }
+    class HistoryFragment {
+        +load(more)
+        +onSaveInstanceState(state)
+    }
+    HistoryFragment ..> BankRepository : server history/account/cursor/detail
+    HistoryFragment ..> TransactionAdapter
+    TransactionAdapter --> TransactionRecord
+
+    AccountServiceModule ..> TransactionServiceModule : product_plan reads and proposed writes
+    AccountServiceModule : +interest_vnd(principal, rateBps, start, end)
+    AccountServiceModule : +savings_months()
+    AccountServiceModule : +loan_schedule(principal, rate, start, periods, cadence)
+    AccountServiceModule : +publish_savings_policy()
+    TransactionServiceModule : +draft_product()
+    TransactionServiceModule : +validate_movement()
+    OfficerViewModel : +publishPolicy(fields)
+    OfficerViewModel : +loadPolicies()
+    BankRepository : +loadAccountDetail(id)
+    BankRepository : +loadPolicies()
+    note for AccountServiceModule "sản phẩm: policy version snapshot, Actual days/365, HALF_UP. Loan monthly/14 ngày import; không origination. Quỹ cash/lãi hữu hạn private. Product writes cùng commit engine/history/auth."
+
+    class ServicesFragment {
+        +draft()
+        +review()
+    }
+    class ServiceViewModel {
+        +load()
+    }
+    class ServiceOrder {
+        +label(row)
+        +quoteDescription(quote)
+    }
+    ServicesFragment --> ServiceViewModel
+    ServiceViewModel --> IntegrationRepository
+    ServicesFragment --> TransactionViewModel
+    ServicesFragment ..> ServiceOrder
+    IntegrationRepository --> FirebaseFirestore : bills/catalog/orders Source.SERVER
+    IntegrationServiceModule : +service_plan(db, tx, uid, payload, stamp, oid)
+    TransactionServiceModule --> IntegrationServiceModule : reads + proposed atomic writes
+
+    class DemoBankClient {
+        +lookup(number)
+        +receipt(id)
+        +send(payload)
+    }
+    class DemoBankApi {
+        +accept(path, body)
+        +lookup(number)
+        +query(transferId)
+    }
+    IntegrationServiceModule --> DemoBankClient
+    DemoBankClient --> DemoBankApi : HMAC request and response
+    TransactionServiceModule : +draft_external()
+    TransactionServiceModule : +hold_external()
+    TransactionServiceModule : +finish_external()
+    IntegrationServiceModule : +process_outbox()
+    IntegrationServiceModule : +worker_loop()
+    note for DemoBankApi "Process và SQLite riêng. Receipt/account/entry atomic. ID unique + payload hash. Không frontend hoặc endpoint public cộng tiền."
+
+    IntegrationServiceModule : +authorize_vnpay()
+    IntegrationServiceModule : +vnpay_checkout()
+    IntegrationServiceModule : +vnpay_ipn()
+    IntegrationServiceModule : +vnpay_reconcile()
+    IntegrationServiceModule : +settle_vnpay()
+    note for IntegrationServiceModule "VNPAY dùng cùng engine/auth/proof/order. Không debit checking. Return không settle; IPN hoặc QUERYDR đã xác minh mới cập nhật PAID/fulfillment/history."
