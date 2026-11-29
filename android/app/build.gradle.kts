@@ -23,6 +23,8 @@ android {
 
     buildTypes {
         debug {
+            buildConfigField("com.google.firebase.appcheck.AppCheckProviderFactory", "CHAT_ATTESTATION",
+                "com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory.getInstance()")
             buildConfigField(
                 "String",
                 "API_BASE_URL",
@@ -30,6 +32,8 @@ android {
             )
         }
         release {
+            buildConfigField("com.google.firebase.appcheck.AppCheckProviderFactory", "CHAT_ATTESTATION",
+                "com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory.getInstance()")
             buildConfigField(
                 "String",
                 "API_BASE_URL",
@@ -52,6 +56,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.exifinterface)
     implementation(libs.lifecycle.viewmodel)
     implementation(libs.lifecycle.livedata)
     implementation(libs.navigation.fragment)
@@ -74,7 +79,8 @@ dependencies {
     implementation(libs.guava)
 
     debugImplementation(libs.firebase.appcheck.debug)
-    // Opt-in native map feasibility spike. Release integration belongs to the map feature.
-    debugImplementation(libs.maplibre)
-    androidTestImplementation(libs.maplibre.http)
+    implementation("com.google.firebase:firebase-appcheck")
+    releaseImplementation("com.google.firebase:firebase-appcheck-playintegrity")
+    implementation(libs.maplibre)
+    implementation(libs.maplibre.http)
 }

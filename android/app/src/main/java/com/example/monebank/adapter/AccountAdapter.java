@@ -74,8 +74,18 @@ public final class AccountAdapter {
         view.setBackground(badge);
     }
 
-    public static int amountLabel(String type) {
-        return "SAVING".equals(type) ? R.string.principal_label :
+    public static int surfaceColor(String type) {
+        if ("SAVING".equals(type)) return R.color.saving_surface;
+        if ("MORTGAGE".equals(type)) return R.color.loan_surface;
+        return R.color.surface;
+    }
+
+    public static int amountLabel(JSONObject data) {
+        String type = data.optString("type");
+        JSONObject product = data.optJSONObject("product");
+        if ("SAVING".equals(type) && product != null && !product.isNull("principalVnd"))
+            return R.string.saving_principal_label;
+        return "SAVING".equals(type) ? R.string.saving_balance_label :
                 "MORTGAGE".equals(type) ? R.string.outstanding_label : R.string.available_label;
     }
 
@@ -83,15 +93,24 @@ public final class AccountAdapter {
         String type = data.optString("type");
         JSONObject source = "CHECKING".equals(type) ? data : data.optJSONObject("product");
         String field = "CHECKING".equals(type) ? "availableVnd" :
-                "SAVING".equals(type) ? "principalVnd" : "outstandingVnd";
+                "SAVING".equals(type) ? (source != null && !source.isNull("principalVnd") ?
+                        "principalVnd" : "balanceVnd") : "outstandingVnd";
         return source == null || !source.has(field) || source.isNull(field) ?
                 context.getString(R.string.no_value) : MoneyFormatter.vnd(
                 source.optLong(field)
         );
     }
 
-    public static void render(LinearLayout list, JSONArray accounts, Consumer<String> open) {
+    public static void render(LinearLayout list, LinearLayout others, JSONArray accounts, Consumer<String> open) {
         list.removeAllViews();
+        int primaryIndex = 0;
+        for (int i = 0; i < accounts.length(); i++) {
+            JSONObject data = accounts.optJSONObject(i);
+            if ("CHECKING".equals(data.optString("type")) && "ACTIVE".equals(data.optString("status"))) {
+                primaryIndex = i;
+                break;
+            }
+        }
         for (int i = 0; i < accounts.length(); i++) {
             JSONObject data = accounts.optJSONObject(i);
             BankAccount account = new BankAccount(data);
@@ -100,7 +119,7 @@ public final class AccountAdapter {
                     list,
                     false
             );
-            boolean featured = i == 0;
+            boolean featured = i == primaryIndex && "CHECKING".equals(account.type) && "ACTIVE".equals(account.status);
             if (featured) {
                 android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
@@ -111,20 +130,33 @@ public final class AccountAdapter {
                 );
                 background.setCornerRadius(16 * list.getResources().getDisplayMetrics().density);
                 row.accountContent.setBackground(background);
+                int onInk = ContextCompat.getColor(list.getContext(), R.color.on_button);
+                row.tvAmount.setTextColor(onInk);
+                row.tvAmountLabel.setTextColor(onInk);
+                row.tvType.setTextColor(onInk);
+                row.tvNumberLabel.setTextColor(onInk);
+                row.tvNumber.setTextColor(onInk);
+                row.tvOpen.setTextColor(onInk);
+                row.accountIcon.setImageTintList(android.content.res.ColorStateList.valueOf(onInk));
                 row.getRoot().setStrokeColor(
                         ContextCompat.getColor(
                                 list.getContext(),
                                 R.color.home_hero_outline
                         )
                 );
-            } else row.tvAmount.setTextAppearance(R.style.Text_MoneBank_Section);
+                row.brandLines.setVisibility(list.getResources().getConfiguration().fontScale <= 1.3f ?
+                        android.view.View.VISIBLE : android.view.View.GONE);
+            } else {
+                row.tvAmount.setTextAppearance(R.style.Text_MoneBank_Title);
+                row.getRoot().setCardBackgroundColor(ContextCompat.getColor(list.getContext(), surfaceColor(account.type)));
+            }
             row.tvType.setText(typeLabel(account.type));
             row.tvNumber.setText(account.number);
             bindStatus(row.tvStatus, account.status);
-            row.tvAmountLabel.setText(amountLabel(account.type));
+            row.tvAmountLabel.setText(amountLabel(data));
             row.tvAmount.setText(amount(list.getContext(), data));
             row.getRoot().setOnClickListener(v -> open.accept(account.id));
-            list.addView(row.getRoot());
+            (i == primaryIndex ? list : others).addView(row.getRoot());
         }
     }
 }

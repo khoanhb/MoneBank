@@ -1,0 +1,149 @@
+{
+  "simulation": true,
+  "bills": [
+    {
+      "id": "electricity",
+      "type": "ELECTRICITY",
+      "customerCode": "DEMO-E-001",
+      "period": "2026-11",
+      "amountVnd": 325000,
+      "state": "UNPAID",
+      "simulation": true
+    },
+    {
+      "id": "water",
+      "type": "WATER",
+      "customerCode": "DEMO-W-001",
+      "period": "2026-11",
+      "amountVnd": 125000,
+      "state": "UNPAID",
+      "simulation": true
+    }
+  ],
+  "catalog": [
+    {
+      "id": "topup-50",
+      "type": "TOPUP",
+      "title": "Nạp 50.000 đ mô phỏng",
+      "carrier": "Nhà mạng mô phỏng",
+      "unitPriceVnd": 50000,
+      "active": true,
+      "simulation": true
+    },
+    {
+      "id": "movie-demo",
+      "type": "MOVIE",
+      "title": "Hành trình ánh sáng (mô phỏng)",
+      "cinema": "Rạp mô phỏng",
+      "unitPriceVnd": 90000,
+      "capacity": 20,
+      "sold": 0,
+      "active": true,
+      "simulation": true
+    }
+  ],
+  "demobankAccounts": [
+    {
+      "accountNumber": "200000000001",
+      "displayName": "Khách DemoBank mô phỏng",
+      "status": "ACTIVE"
+    },
+    {
+      "accountNumber": "200000000002",
+      "displayName": "Tài khoản khóa mô phỏng",
+      "status": "LOCKED"
+    }
+  ],
+  "branches": [
+    {
+      "id": "osm-4855522204",
+      "name": "Vietcombank - PGD Mỹ Toàn",
+      "coordinates": [
+        106.7083995,
+        10.7281341
+      ],
+      "address": "1397 Nguyễn Văn Linh, phường Tân Hưng, TP.HCM",
+      "source": "https://vietcombank.com.vn/vi-VN/Trang-thong-tin-dien-tu/Articles/2025/12/22/20251222_NSG_Thay-doi-dia-diem-PGD-My-Toan-VCB-Nam-Sai-Gon",
+      "mapSource": "https://www.openstreetmap.org/node/4855522204",
+      "published": true,
+      "entranceVerified": false,
+      "simulation": true,
+      "version": "2",
+      "catalogVersion": "hcm-tdtu-nguyenhue-2026",
+      "reviewedAt": "2026-11-19",
+      "coordinateScope": "OSM bank/building position; entrance not verified"
+    },
+    {
+      "id": "osm-4869085327",
+      "name": "VPBank - Hưng Vượng",
+      "coordinates": [
+        106.7087621,
+        10.7297385
+      ],
+      "address": "17 Bùi Bằng Đoàn, phường Tân Hưng, TP.HCM",
+      "source": "https://www.vpbank.com.vn/-/media/vpbank-latest/7news/tin-vpbank/2026/t4/cap-nhat-gio-giao-dich-tai-quay-cac-chi-nhanh-phong-giao-dich-vpbank-tren-toan-quoc.pdf",
+      "mapSource": "https://www.openstreetmap.org/node/4869085327",
+      "published": true,
+      "entranceVerified": false,
+      "simulation": true,
+      "version": "2",
+      "catalogVersion": "hcm-tdtu-nguyenhue-2026",
+      "reviewedAt": "2026-11-19",
+      "coordinateScope": "OSM bank/building position; entrance not verified"
+    },
+    {
+      "id": "osm-way-263506615",
+      "name": "VietinBank - CN TP.HCM",
+      "coordinates": [
+        106.7032958,
+        10.7704896
+      ],
+      "address": "79A Hàm Nghi, phường Sài Gòn, TP.HCM",
+      "source": "https://www.vbse.vn/mang-luoi-vietinbank/",
+      "mapSource": "https://www.openstreetmap.org/way/263506615",
+      "published": true,
+      "entranceVerified": false,
+      "simulation": true,
+      "version": "2",
+      "catalogVersion": "hcm-tdtu-nguyenhue-2026",
+      "reviewedAt": "2026-11-19",
+      "coordinateScope": "OSM bank/building position; entrance not verified"
+    },
+    {
+      "id": "osm-6315289048",
+      "name": "VPBank - CN TP.HCM",
+      "coordinates": [
+        106.6996048,
+        10.7708069
+      ],
+      "address": "165-167-169 Hàm Nghi, phường Bến Thành, TP.HCM",
+      "source": "https://www.vpbank.com.vn/-/media/vpbank-latest/7news/tin-vpbank/2026/t4/cap-nhat-gio-giao-dich-tai-quay-cac-chi-nhanh-phong-giao-dich-vpbank-tren-toan-quoc.pdf",
+      "mapSource": "https://www.openstreetmap.org/node/6315289048",
+      "published": true,
+      "entranceVerified": false,
+      "simulation": true,
+      "version": "2",
+      "catalogVersion": "hcm-tdtu-nguyenhue-2026",
+      "reviewedAt": "2026-11-19",
+      "coordinateScope": "OSM bank/building position; entrance not verified"
+    },
+    {
+      "id": "osm-4050204623",
+      "name": "Bangkok Bank - CN TP.HCM",
+      "coordinates": [
+        106.7054718,
+        10.7719427
+      ],
+      "address": "35 Nguyễn Huệ, phường Sài Gòn, TP.HCM",
+      "source": "https://www.bangkokbank.com/en/international-banking/asean/vietnam-business-banking",
+      "mapSource": "https://www.openstreetmap.org/node/4050204623",
+      "published": true,
+      "entranceVerified": false,
+      "simulation": true,
+      "version": "2",
+      "catalogVersion": "hcm-tdtu-nguyenhue-2026",
+      "reviewedAt": "2026-11-19",
+      "coordinateScope": "OSM bank/building position; entrance not verified"
+    }
+  ]
+}

@@ -11,6 +11,14 @@
             android:padding="16dp">
 
         <TextView
+                android:id="@+id/statusIcon"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:gravity="center"
+                android:importantForAccessibility="no"
+                android:textAppearance="@style/Text.MoneBank.Title" />
+
+        <TextView
                 android:id="@+id/tvState"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -22,7 +30,7 @@
                 android:id="@+id/tvAmount"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textAppearance="@style/Text.MoneBank.Title"
+                android:textAppearance="@style/Text.MoneBank.Amount"
                 android:layout_marginTop="8dp"
                 android:accessibilityLiveRegion="polite" />
 

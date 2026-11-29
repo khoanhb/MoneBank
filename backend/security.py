@@ -73,6 +73,7 @@ def officer(user=Depends(principal)):
 import os
 import re
 import hashlib
+from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 import pyotp
 from cryptography.fernet import Fernet, InvalidToken
@@ -122,35 +123,53 @@ def factor_status(db, uid):
     return {
         "confirmed": factor.get("confirmed", False),
         "enrolled": bool(factor),
+        "enrollmentVersion": pending_version(factor),
         "lockedUntil": factor.get("lockedUntil"),
     }
 
 
-def enroll_totp(db, user):
+def pending_version(factor):
+    if factor and not factor.get("confirmed"):
+        return factor.get("enrollmentVersion", "legacy")
+    return None
+
+
+def enroll_totp(db, user, replace_version=None):
     require_recent(user)
     secret = pyotp.random_base32()
     encrypted = totp_cipher().encrypt(secret.encode()).decode()
     ref = db.collection("securityFactors").document(user["uid"])
 
+    version = uuid4().hex
+
     @firestore.transactional
     def commit(tx):
-        old = ref.get(transaction=tx)
-        if old.exists:
+        old = ref.get(transaction=tx).to_dict() or {}
+        stamp = security_now()
+        if old.get("confirmed") or (old and replace_version is None):
             raise HTTPException(409, "TOTP_ALREADY_ENROLLED_SUPPORT_REQUIRED")
-        tx.create(
+        if replace_version != pending_version(old):
+            raise HTTPException(409, "TOTP_VERSION_CONFLICT")
+        if old.get("lockedUntil") and old["lockedUntil"] > stamp:
+            raise HTTPException(429, "TOTP_LOCKED")
+        tx.set(
             ref,
             dict(
+                enrollmentVersion=version,
                 encryptedTotpSecret=encrypted,
                 confirmed=False,
                 lastUsedCounter=-1,
-                failedAttempts=0,
-                lockedUntil=None,
-                createdAt=security_now(),
+                failedAttempts=old.get("failedAttempts", 0),
+                lockedUntil=old.get("lockedUntil"),
+                createdAt=stamp,
             ),
         )
 
     commit_transaction(db, commit)
-    return {"otpauthUri": pyotp.TOTP(secret).provisioning_uri(user["uid"], issuer_name="MoneBank")}
+    return {
+        "otpauthUri": pyotp.TOTP(secret).provisioning_uri(user["uid"], issuer_name="MoneBank"),
+        "enrollmentVersion": version,
+    }
 
 
 def failed_factor(factor, stamp):
@@ -161,7 +180,7 @@ def failed_factor(factor, stamp):
     )
 
 
-def activate_totp(db, user, code):
+def activate_totp(db, user, code, version=None):
     require_recent(user)
     ref = db.collection("securityFactors").document(user["uid"])
 
@@ -173,6 +192,8 @@ def activate_totp(db, user, code):
             return 409, "TOTP_NOT_ENROLLED"
         if factor.get("confirmed"):
             return 409, "TOTP_ALREADY_ACTIVE"
+        if version is not None and version != pending_version(factor):
+            return 409, "TOTP_VERSION_CONFLICT"
         if factor.get("lockedUntil") and factor["lockedUntil"] > stamp:
             return 429, "TOTP_LOCKED"
         counter = matching_counter(factor, code, stamp)

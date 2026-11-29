@@ -163,12 +163,17 @@
                         android:textAppearance="@style/Text.MoneBank.Section"
                         android:text="@string/product_heading" />
 
+                <TextView android:id="@+id/nextPayment" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:textAppearance="@style/Text.MoneBank.Section"
+                        android:layout_marginTop="12dp" android:visibility="gone" />
                 <TextView
                         android:id="@+id/tvProduct"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:textAppearance="@style/Text.MoneBank.Body"
                         android:layout_marginTop="@dimen/space_12" />
+                <LinearLayout android:id="@+id/scheduleRows" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:orientation="vertical" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -192,6 +197,23 @@
                         android:layout_marginTop="0dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
+
+        <LinearLayout android:id="@+id/productActions" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="16dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/product_demo_rules" android:textAppearance="@style/Text.MoneBank.Label" />
+            <TextView android:id="@+id/tvPolicy" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.MoneBank.Body" />
+            <TextView android:id="@+id/checkingLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/product_checking" android:textAppearance="@style/Text.MoneBank.Label" />
+            <Spinner android:id="@+id/spinnerChecking" android:layout_width="match_parent" android:layout_height="48dp" />
+            <Spinner android:id="@+id/spinnerTerm" android:layout_width="match_parent" android:layout_height="48dp" />
+            <EditText android:importantForAutofill="no" android:id="@+id/editProductAmount" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:hint="@string/transfer_amount" android:inputType="number" android:maxLength="13" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnDeposit" style="@style/Widget.MoneBank.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/product_deposit" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnWithdraw" style="@style/Widget.MoneBank.Outlined" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/product_withdraw" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnSavingsOpen" style="@style/Widget.MoneBank.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/product_savings_open" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnSavingsClose" style="@style/Widget.MoneBank.Outlined" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/product_savings_close" />
+        </LinearLayout>
+        <TextView android:id="@+id/tvOperation" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.MoneBank.Body" android:accessibilityLiveRegion="polite" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnProductReview" style="@style/Widget.MoneBank.Outlined" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/transfer_continue" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnProductPoll" style="@style/Widget.MoneBank.Outlined" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/transfer_poll" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnProductNew" style="@style/Widget.MoneBank.Outlined" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/transfer_new" />
 
         <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnRefresh"

@@ -21,6 +21,62 @@ public final class OfficerViewModel extends AndroidViewModel {
     public final MutableLiveData<Boolean> busy = new MutableLiveData<>(false);
     public final MutableLiveData<Boolean> failed = new MutableLiveData<>(false);
     public final MutableLiveData<String> errorCode = new MutableLiveData<>("");
+    public final MutableLiveData<JSONObject> policies = new MutableLiveData<>();
+    public final MutableLiveData<String> policyMessage = new MutableLiveData<>("");
+    public final MutableLiveData<Boolean> policyBusy = new MutableLiveData<>(false);
+
+    public void loadPolicies() {
+        com.example.monebank.repository.AuthRepository auth = com.example.monebank.repository.AuthRepository.getInstance();
+        long generation = auth.bankGeneration();
+        new BankRepository().loadPolicies().addOnCompleteListener(task -> {
+            if (!auth.bankCurrent(generation)) return;
+            if (task.isSuccessful()) policies.setValue(task.getResult());
+            else policyMessage.setValue("Không tải được chính sách. Vui lòng thử lại.");
+        });
+    }
+
+    public void publishPolicy(JSONObject fields) {
+        if (Boolean.TRUE.equals(policyBusy.getValue()) || policies.getValue() == null) return;
+        try {
+            String pending = saved.get("policyPayload");
+            JSONObject body;
+            if (pending != null) body = new JSONObject(pending);
+            else {
+                body = new JSONObject(fields.toString()).put("requestId", UUID.randomUUID().toString())
+                        .put("expectedVersion", policies.getValue().optLong("version"));
+                saved.set("policyPayload", body.toString());
+                if (!recovery.edit().putString("policy:" + saved.get("owner"), body.toString()).commit()) {
+                    saved.remove("policyPayload"); policyMessage.setValue("Chưa lưu được yêu cầu chính sách. Chưa gửi."); return;
+                }
+            }
+            com.example.monebank.repository.AuthRepository auth = com.example.monebank.repository.AuthRepository.getInstance();
+            long generation = auth.bankGeneration();
+            policyBusy.setValue(true);
+            new BankRepository().call("POST", "/officer/policies/savings", body).addOnCompleteListener(task -> {
+                if (!auth.bankCurrent(generation)) { policyBusy.setValue(false); return; }
+                policyBusy.setValue(false);
+                if (task.isSuccessful()) {
+                    if (clearPolicyPending()) policyMessage.setValue("Đã công bố phiên bản chính sách mới. Hợp đồng cũ giữ nguyên.");
+                    else policyMessage.setValue("Đã công bố nhưng chưa xóa được bản khôi phục. Thử lại cùng yêu cầu.");
+                    loadPolicies();
+                } else {
+                    Exception error = task.getException();
+                    boolean definitive = error instanceof ApiClient.Failure &&
+                            (((ApiClient.Failure) error).status == 409 || ((ApiClient.Failure) error).status == 422);
+                    if (definitive) {
+                        if (clearPolicyPending()) policyMessage.setValue("Phiên bản/ngày hiệu lực không hợp lệ hoặc đã thay đổi. Tải lại rồi kiểm tra form.");
+                        else policyMessage.setValue("Chưa xóa được yêu cầu lỗi đã lưu. Vui lòng thử lại.");
+                    } else policyMessage.setValue("Chưa xác định kết quả. Bấm công bố để thử lại cùng yêu cầu đã lưu.");
+                }
+            });
+        } catch (org.json.JSONException invalid) { policyMessage.setValue("Thông tin chính sách không hợp lệ."); }
+    }
+
+    private boolean clearPolicyPending() {
+        if (!recovery.edit().remove("policy:" + saved.get("owner")).commit()) return false;
+        saved.remove("policyPayload"); return true;
+    }
+
     private long request;
     private final SavedStateHandle saved;
     private final SharedPreferences recovery;
@@ -47,6 +103,9 @@ public final class OfficerViewModel extends AndroidViewModel {
             busy.setValue(false);
             saved.set("owner", uid);
             saved.remove("requestId");
+            saved.remove("policyPayload"); policies.setValue(null); policyMessage.setValue(""); policyBusy.setValue(false);
+            String policyPending = recovery.getString("policy:" + uid, null);
+            if (policyPending != null) saved.set("policyPayload", policyPending);
             saved.remove("payload");
             saved.remove("target");
             saved.remove("selected");

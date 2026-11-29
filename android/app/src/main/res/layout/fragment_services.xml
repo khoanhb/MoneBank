@@ -1,13 +1,117 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:fillViewport="true">
-
-    <TextView
-            android:id="@+id/tvContent"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:padding="24dp"
-            android:textSize="18sp" />
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:aapt="http://schemas.android.com/aapt" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="24dp">
+        <TextView android:id="@+id/tvContent" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_simulation" android:textAppearance="@style/Text.MoneBank.Body" />
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnServiceRefresh" style="@style/Widget.MoneBank.TextButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="end" android:minHeight="48dp" android:text="@string/action_refresh" />
+        <TextView android:id="@+id/tvServiceStatus" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <LinearLayout android:id="@+id/serviceForm" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <LinearLayout android:id="@+id/serviceChoices" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:baselineAligned="false" android:orientation="horizontal" android:layout_marginBottom="8dp">
+                    <com.google.android.material.button.MaterialButton
+                            android:id="@+id/chooseElectricity" style="@style/Widget.MoneBank.Outlined"
+                            android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+                            android:minHeight="82dp" android:layout_marginHorizontal="4dp"
+                            android:text="@string/service_electricity" android:textColor="@color/pending"
+                            app:backgroundTint="@color/pending_surface" app:iconTint="@color/pending" app:iconGravity="textTop">
+                        <aapt:attr name="app:icon">
+                            <vector android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+                                <path android:pathData="M13,2 L5,14 H11 L10,22 L19,10 H13 Z" android:strokeColor="@color/pending"
+                                        android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
+                            </vector>
+                        </aapt:attr>
+                    </com.google.android.material.button.MaterialButton>
+                    <com.google.android.material.button.MaterialButton
+                            android:id="@+id/chooseWater" style="@style/Widget.MoneBank.Outlined"
+                            android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+                            android:minHeight="82dp" android:layout_marginHorizontal="4dp"
+                            android:text="@string/service_water" android:textColor="@color/brand"
+                            app:backgroundTint="@color/action_surface" app:iconTint="@color/brand" app:iconGravity="textTop">
+                        <aapt:attr name="app:icon">
+                            <vector android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+                                <path android:pathData="M12,3 C9,7 6,10 6,14 C6,18 8,20 12,20 C16,20 18,18 18,14 C18,10 15,7 12,3 Z" android:strokeColor="@color/brand"
+                                        android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
+                            </vector>
+                        </aapt:attr>
+                    </com.google.android.material.button.MaterialButton>
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:baselineAligned="false" android:orientation="horizontal" android:layout_marginBottom="8dp">
+                    <com.google.android.material.button.MaterialButton
+                            android:id="@+id/chooseTopup" style="@style/Widget.MoneBank.Outlined"
+                            android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+                            android:minHeight="82dp" android:layout_marginHorizontal="4dp"
+                            android:text="@string/service_topup" android:textColor="@color/saving_ink"
+                            app:backgroundTint="@color/saving_surface" app:iconTint="@color/saving_ink" app:iconGravity="textTop">
+                        <aapt:attr name="app:icon">
+                            <vector android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+                                <path android:pathData="M7,3 H17 V21 H7 Z M10,17 H14" android:strokeColor="@color/saving_ink"
+                                        android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
+                            </vector>
+                        </aapt:attr>
+                    </com.google.android.material.button.MaterialButton>
+                    <com.google.android.material.button.MaterialButton
+                            android:id="@+id/chooseMovie" style="@style/Widget.MoneBank.Outlined"
+                            android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+                            android:minHeight="82dp" android:layout_marginHorizontal="4dp"
+                            android:text="@string/service_movie" android:textColor="@color/text_primary"
+                            app:backgroundTint="@color/loan_surface" app:iconTint="@color/text_primary" app:iconGravity="textTop">
+                        <aapt:attr name="app:icon">
+                            <vector android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+                                <path android:pathData="M3,6 H21 V18 H3 Z M7,6 V18 M17,6 V18" android:strokeColor="@color/text_primary"
+                                        android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
+                            </vector>
+                        </aapt:attr>
+                    </com.google.android.material.button.MaterialButton>
+                </LinearLayout>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/serviceFields" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/selectedServiceLabel" android:layout_width="0dp"
+                            android:layout_weight="1" android:layout_height="wrap_content"
+                            android:textAppearance="@style/Text.MoneBank.Section" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/changeService"
+                            style="@style/Widget.MoneBank.TextButton" android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" android:minHeight="48dp"
+                            android:text="@string/service_change" />
+                </LinearLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_source" android:labelFor="@id/spinnerServiceSource" />
+        <Spinner android:id="@+id/spinnerServiceSource" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
+        <TextView android:id="@+id/serviceItemLabel" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="@string/service_item"
+                android:labelFor="@id/spinnerServiceItem" />
+        <Spinner android:id="@+id/spinnerServiceItem" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="64dp" />
+        <Spinner android:id="@+id/spinnerServiceMethod" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:contentDescription="@string/service_method_choice" />
+        <TextView android:id="@+id/tvServiceItemDetails" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.MoneBank.Body" android:paddingBottom="12dp" />
+        <TextView android:id="@+id/tvServiceEmpty" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_empty" />
+        <EditText android:id="@+id/editServicePhone" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:importantForAutofill="no" android:inputType="phone" android:hint="@string/service_phone" android:maxLength="12" />
+        <EditText android:id="@+id/editServiceQuantity" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:importantForAutofill="no" android:inputType="number" android:hint="@string/service_quantity" android:maxLength="2" />
+            </LinearLayout>
+        </LinearLayout>
+        <TextView android:id="@+id/tvServiceIntent" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.MoneBank.Body" android:textIsSelectable="true" />
+        <TextView android:id="@+id/servicePaymentHelp" style="@style/Text.MoneBank.Badge"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginVertical="@dimen/space_12" />
+        <com.google.android.material.button.MaterialButton style="@style/Widget.MoneBank.Button" android:id="@+id/btnServiceDraft" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_get_quote" />
+        <TextView android:id="@+id/tvServiceOperation" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textAppearance="@style/Text.MoneBank.Body" android:accessibilityLiveRegion="polite" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnServiceCheckout" style="@style/Widget.MoneBank.Button"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/vnpay_checkout" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnServiceReview" style="@style/Widget.MoneBank.Outlined"
+                android:layout_marginTop="@dimen/space_8" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_review" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnServicePoll" style="@style/Widget.MoneBank.Outlined"
+                android:layout_marginTop="@dimen/space_8" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_poll" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnServiceReconcile" style="@style/Widget.MoneBank.Outlined"
+                android:layout_marginTop="@dimen/space_8" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/vnpay_reconcile" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnServiceNew" style="@style/Widget.MoneBank.Outlined"
+                android:layout_marginTop="@dimen/space_8" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/service_new" />
+        <TextView android:id="@+id/tvServiceOrders" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="20dp" android:textAppearance="@style/Text.MoneBank.Body" android:textIsSelectable="true" />
+        <LinearLayout android:id="@+id/serviceOrderRows" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+    </LinearLayout>
 </ScrollView>

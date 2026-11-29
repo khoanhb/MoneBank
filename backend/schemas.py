@@ -7,6 +7,12 @@ from datetime import date, datetime, timezone, timedelta
 import re
 
 
+class WalkingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
+
+
 def normalize_phone(value: str) -> str:
     value = value.strip()
     if value.startswith("0"):
@@ -49,15 +55,53 @@ class InternalTransfer(BaseModel):
     memo: Annotated[str, StringConstraints(strip_whitespace=True, max_length=140)] = ""
 
 
+class ExternalTransfer(InternalTransfer):
+    kind: Literal["EXTERNAL_TRANSFER"]
+    targetBank: Literal["DEMOBANK"]
+
+
 class ConfirmOperation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     otpCode: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
     proofId: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,100}$")] | None = None
 
 
+EnrollmentVersion = Annotated[str, StringConstraints(pattern=r"^(?:[a-f0-9]{32}|legacy)$")]
+
+
+class EnrollTotp(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    replaceVersion: EnrollmentVersion | None = None
+
+
 class ActivateTotp(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    enrollmentVersion: EnrollmentVersion
     otpCode: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+
+
+KycId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,128}$")]
+KycVersion = Annotated[int, Field(strict=True, ge=0)]
+KycImage = Annotated[str, StringConstraints(min_length=1, max_length=2796204)]
+
+
+class KycSubmission(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: KycVersion
+    reference: KycImage
+    selfie: KycImage
+
+
+class KycReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: KycVersion
+    decision: Literal["APPROVED", "REJECTED"]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=250)]
+
+
+class KycSelfie(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    selfie: KycImage
 
 
 class ContactPatch(BaseModel):
@@ -209,3 +253,82 @@ class AccountListResponse(BaseModel):
 class BirthdayResponse(BaseModel):
     eventId: str
     message: str
+
+
+AccountId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,100}$")]
+Money = Annotated[int, Field(strict=True, gt=0, le=9_000_000_000_000)]
+Bps = Annotated[int, Field(strict=True, ge=0, le=10000)]
+
+
+class CashOperation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["CASH_DEPOSIT", "CASH_WITHDRAW"]
+    sourceAccountId: AccountId
+    amountVnd: Money
+    memo: Annotated[str, StringConstraints(strip_whitespace=True, max_length=140)] = ""
+
+
+class SavingsOpen(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["SAVINGS_OPEN"]
+    sourceAccountId: AccountId
+    targetAccountId: AccountId
+    amountVnd: Money
+    termMonths: Literal[3, 6, 12]
+    memo: Annotated[str, StringConstraints(strip_whitespace=True, max_length=140)] = ""
+
+
+class SavingsClose(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["SAVINGS_CLOSE"]
+    sourceAccountId: AccountId
+    targetAccountId: AccountId
+    memo: Annotated[str, StringConstraints(strip_whitespace=True, max_length=140)] = ""
+
+
+class SavingsPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    requestId: RequestId
+    expectedVersion: Annotated[int, Field(strict=True, ge=0)]
+    effectiveOn: date
+    rate3Bps: Bps
+    rate6Bps: Bps
+    rate12Bps: Bps
+    earlyRateBps: Bps
+
+    @model_validator(mode="after")
+    def early_rate(self):
+        if self.earlyRateBps > min(self.rate3Bps, self.rate6Bps, self.rate12Bps):
+            raise ValueError("Early rate cannot exceed term rates")
+        return self
+
+
+class BillPayment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["BILL_PAYMENT"]
+    sourceAccountId: AccountId
+    billId: AccountId
+    paymentMethod: Literal["INTERNAL"] = "INTERNAL"
+
+
+class PhoneTopup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["PHONE_TOPUP"]
+    sourceAccountId: AccountId
+    catalogId: AccountId
+    phone: str = Field(max_length=16)
+    paymentMethod: Literal["INTERNAL"] = "INTERNAL"
+
+    @field_validator("phone")
+    @classmethod
+    def mobile(cls, value):
+        return normalize_phone(value)
+
+
+class MoviePurchase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["MOVIE_PURCHASE"]
+    sourceAccountId: AccountId
+    catalogId: AccountId
+    quantity: Annotated[int, Field(strict=True, ge=1, le=10)]
+    paymentMethod: Literal["INTERNAL", "VNPAY"] = "INTERNAL"

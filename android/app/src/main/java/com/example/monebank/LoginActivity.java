@@ -29,13 +29,22 @@ public class LoginActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES);
+        getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
         // Tạo giao diện đăng nhập và truy cập các ô nhập/nút qua ViewBinding
         binding = ActivityLoginBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+        binding.editPasswordLayout.setEndIconOnClickListener(v -> {
+            boolean reveal = binding.editPassword.getTransformationMethod() != null;
+            int cursor = binding.editPassword.getSelectionEnd();
+            binding.editPassword.setTransformationMethod(reveal ? null :
+                    android.text.method.PasswordTransformationMethod.getInstance());
+            binding.editPassword.setSelection(Math.max(0, cursor));
+            binding.editPasswordLayout.setEndIconContentDescription(
+                    reveal ? R.string.hide_password : R.string.show_password);
+        });
         remembered = getSharedPreferences("remembered-login", MODE_PRIVATE);
         String savedPhone = remembered.getString("phone", "");
         binding.editEmail.setText(savedPhone);
@@ -67,8 +76,8 @@ public class LoginActivity extends AppCompatActivity {
                 getWindow(),
                 getWindow().getDecorView()
         );
-        systemBarAppearance.setAppearanceLightStatusBars(false);
-        systemBarAppearance.setAppearanceLightNavigationBars(false);
+        systemBarAppearance.setAppearanceLightStatusBars(true);
+        systemBarAppearance.setAppearanceLightNavigationBars(true);
 
         ViewCompat.setOnApplyWindowInsetsListener(
                 binding.getRoot(),
@@ -76,6 +85,8 @@ public class LoginActivity extends AppCompatActivity {
                     Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
                     Insets keyboard = insets.getInsets(WindowInsetsCompat.Type.ime());
                     keyboardVisible = insets.isVisible(WindowInsetsCompat.Type.ime());
+                    binding.heroSpace.setVisibility(keyboardVisible ||
+                            getResources().getConfiguration().screenHeightDp < 480 ? View.GONE : View.VISIBLE);
                     v.setPadding(
                             systemBars.left,
                             systemBars.top,
@@ -146,6 +157,8 @@ public class LoginActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        binding.editPassword.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
+        binding.editPasswordLayout.setEndIconContentDescription(R.string.show_password);
         foreground = false;
         super.onPause();
     }
@@ -186,7 +199,11 @@ public class LoginActivity extends AppCompatActivity {
                     new Intent(
                             this,
                             MainActivity.class
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    ).putExtra("vnpayReturn", getIntent().getData() != null
+                            && "monebank".equals(getIntent().getData().getScheme())
+                            && "vnpay".equals(getIntent().getData().getHost())
+                            && "/return".equals(getIntent().getData().getPath()))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
             );
             finish();
             return;
@@ -226,24 +243,23 @@ public class LoginActivity extends AppCompatActivity {
         String password = binding.editPassword.getText().toString();
 
         // Xóa lỗi cũ trước khi kiểm tra lần nhập mới
-        binding.editEmail.setError(null);
-        binding.editPassword.setError(null);
+        binding.editEmailLayout.setError(null);
         binding.editPasswordLayout.setError(null);
 
         if (phone.isEmpty()) {
-            binding.editEmail.setError(getString(R.string.phone_required));
+            binding.editEmailLayout.setError(getString(R.string.phone_required));
             binding.editEmail.requestFocus();
             return;
         }
 
         if (!phone.matches("(?:0|\\+84)[35789][0-9]{8}")) {
-            binding.editEmail.setError(getString(R.string.phone_invalid));
+            binding.editEmailLayout.setError(getString(R.string.phone_invalid));
             binding.editEmail.requestFocus();
             return;
         }
 
         if (password.isEmpty()) {
-            binding.editPassword.setError(getString(R.string.password_required));
+            binding.editPasswordLayout.setError(getString(R.string.password_required));
             binding.editPassword.requestFocus();
             return;
         }
@@ -253,6 +269,7 @@ public class LoginActivity extends AppCompatActivity {
 
     private void showRemembered(boolean show) {
         binding.editEmailLayout.setVisibility(show ? View.GONE : View.VISIBLE);
+        binding.loginCaption.setVisibility(show ? View.GONE : View.VISIBLE);
         binding.btnOtherAccount.setVisibility(show ? View.VISIBLE : View.GONE);
         String name = remembered.getString("name", "");
         binding.tvWelcome.setText(
@@ -352,13 +369,19 @@ public class LoginActivity extends AppCompatActivity {
                         .getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                         .setOnClickListener(
                                 v -> {
-                                    if (name.length() == 0 ||
-                                            !phone.getText().toString().trim().matches(
-                                                    "(?:0|\\+84)[35789][0-9]{8}"
-                                            ) || !number.getText().toString().matches(
-                                            "[0-9]{12}"
-                                    )) {
-                                        result.setText(R.string.validation_contact);
+                                    if (name.getText().toString().trim().isEmpty()) {
+                                        name.setError(getString(R.string.reset_name_required));
+                                        name.requestFocus();
+                                        return;
+                                    }
+                                    if (!phone.getText().toString().trim().matches("(?:0|\\+84)[35789][0-9]{8}")) {
+                                        phone.setError(getString(R.string.phone_invalid));
+                                        phone.requestFocus();
+                                        return;
+                                    }
+                                    if (!number.getText().toString().matches("[0-9]{12}")) {
+                                        number.setError(getString(R.string.reset_id_invalid));
+                                        number.requestFocus();
                                         return;
                                     }
                                     org.json.JSONObject body = new org.json.JSONObject();

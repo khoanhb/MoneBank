@@ -31,12 +31,14 @@ public final class MainActivity extends AppCompatActivity {
     private NavController nav;
     private String renderedIdentity;
     private boolean foreground;
+    private String restoredIdentity;
     private String displayedProfileUid;
     private String displayedProfileName = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES);
+        getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO);
+        if (savedInstanceState != null) restoredIdentity = savedInstanceState.getString("m3Identity");
         super.onCreate(savedInstanceState);
         session = new ViewModelProvider(this).get(SessionViewModel.class);
         // Revalidate before inflating/restoring business Fragments. A READY
@@ -50,8 +52,8 @@ public final class MainActivity extends AppCompatActivity {
                 getWindow(),
                 getWindow().getDecorView()
         );
-        systemBarAppearance.setAppearanceLightStatusBars(false);
-        systemBarAppearance.setAppearanceLightNavigationBars(false);
+        systemBarAppearance.setAppearanceLightStatusBars(true);
+        systemBarAppearance.setAppearanceLightNavigationBars(true);
         ViewCompat.setOnApplyWindowInsetsListener(
                 binding.getRoot(),
                 (view, insets) -> {
@@ -137,8 +139,11 @@ public final class MainActivity extends AppCompatActivity {
                             binding.toolbar.setLogo(null);
                             binding.toolbar.setTitle(destination.getLabel());
                         }
-                        boolean detail = destination.getId() == R.id.accountDetailFragment ||
-                                destination.getId() == R.id.customerEditorFragment;
+                        updateNavigation(destination.getId());
+                        boolean detail = destination.getId() == R.id.mapFragment || destination.getId() == R.id.chatFragment || destination.getId() == R.id.accountDetailFragment ||
+                                destination.getId() == R.id.customerEditorFragment ||
+                                destination.getId() == R.id.kycFragment || destination.getId() == R.id.transferFragment ||
+                                destination.getId() == R.id.verifyTransactionFragment;
                         binding.toolbar.setNavigationIcon(
                                 detail ?
                                         androidx.appcompat.content.res.AppCompatResources.getDrawable(
@@ -173,6 +178,32 @@ public final class MainActivity extends AppCompatActivity {
                     if (foreground) render(state);
                 }
         );
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        if (retainedDestination()) {
+            outState.putString("m3Identity", renderedIdentity != null ? renderedIdentity : restoredIdentity);
+        }
+        super.onSaveInstanceState(outState);
+    }
+
+    private void updateNavigation(int destination) {
+        boolean focused = destination == R.id.transferFragment || destination == R.id.verifyTransactionFragment;
+        binding.navigation.setVisibility(focused ? View.GONE : View.VISIBLE);
+        if (destination == R.id.mapFragment || destination == R.id.chatFragment ||
+                destination == R.id.accountDetailFragment) {
+            android.view.MenuItem home = binding.navigation.getMenu().findItem(R.id.homeFragment);
+            if (home != null) home.setChecked(true);
+        }
+    }
+
+    private boolean retainedDestination() {
+        if (nav.getCurrentDestination() == null) return false;
+        int id = nav.getCurrentDestination().getId();
+        return id == R.id.officerFragment || id == R.id.kycFragment || id == R.id.profileFragment || id == R.id.transferFragment
+                || id == R.id.verifyTransactionFragment || id == R.id.historyFragment || id == R.id.accountDetailFragment
+                || id == R.id.servicesFragment || id == R.id.mapFragment || id == R.id.chatFragment;
     }
 
     @Override
@@ -214,12 +245,17 @@ public final class MainActivity extends AppCompatActivity {
         }
         if (!ready) {
             applyPalette(false);
-            // Remove the old user's view/back stack before retry or a different session.
-            renderedIdentity = null;
-            displayedProfileUid = null;
-            displayedProfileName = "";
-            if (nav.getCurrentDestination() != null) nav.popBackStack(R.id.mainNavigation, true);
-            binding.navigation.getMenu().clear();
+            // A camera or authenticator handoff needs its fragment during revalidation.
+            // The shell stays hidden until the same principal is verified again.
+            if (!(state.phase == AuthRepository.Phase.CHECKING && retainedDestination() &&
+                    (renderedIdentity != null || restoredIdentity != null))) {
+                renderedIdentity = null;
+                restoredIdentity = null;
+                displayedProfileUid = null;
+                displayedProfileName = "";
+                if (nav.getCurrentDestination() != null) nav.popBackStack(R.id.mainNavigation, true);
+                binding.navigation.getMenu().clear();
+            }
             binding.tvSessionMessage.setText(
                     state.phase == AuthRepository.Phase.DENIED ? R.string.profile_denied :
                             state.phase == AuthRepository.Phase.RETRY ?
@@ -235,9 +271,13 @@ public final class MainActivity extends AppCompatActivity {
             binding.navigation.inflateMenu(
                     officer ? R.menu.officer_navigation : R.menu.customer_navigation
             );
-            NavGraph graph = nav.getNavInflater().inflate(R.navigation.main_navigation);
-            graph.setStartDestination(officer ? R.id.officerFragment : R.id.homeFragment);
-            nav.setGraph(graph);
+            if (!(identity.equals(restoredIdentity) && retainedDestination())) {
+                if (nav.getCurrentDestination() != null) nav.popBackStack(R.id.mainNavigation, true);
+                NavGraph graph = nav.getNavInflater().inflate(R.navigation.main_navigation);
+                graph.setStartDestination(officer ? R.id.officerFragment : R.id.homeFragment);
+                nav.setGraph(graph);
+            }
+            restoredIdentity = null;
             // An equivalent graph may be retained after its back stack was cleared.
             if (nav.getCurrentDestination() == null)
                 nav.navigate(officer ? R.id.officerFragment : R.id.homeFragment);
@@ -263,6 +303,26 @@ public final class MainActivity extends AppCompatActivity {
                         }
                     }
             );
+        }
+        if (getIntent().getBooleanExtra("vnpayReturn", false) && "CUSTOMER".equals(state.profile.role)) {
+            getIntent().removeExtra("vnpayReturn");
+            nav.navigate(R.id.servicesFragment);
+        }
+        if (retainedDestination()) {
+            int destination = nav.getCurrentDestination().getId();
+            updateNavigation(destination);
+            applyPalette("CUSTOMER".equals(state.profile.role));
+            binding.toolbar.setLogo(null);
+            binding.toolbar.setTitle(nav.getCurrentDestination().getLabel());
+            android.graphics.drawable.Drawable back = (destination == R.id.mapFragment || destination == R.id.chatFragment || destination == R.id.kycFragment ||
+                    destination == R.id.transferFragment || destination == R.id.verifyTransactionFragment || destination == R.id.accountDetailFragment) ?
+                    androidx.appcompat.content.res.AppCompatResources.getDrawable(this, R.drawable.ic_back) : null;
+            if (back != null) back.mutate().setTint(themeColor(
+                    new androidx.appcompat.view.ContextThemeWrapper(this,
+                            "CUSTOMER".equals(state.profile.role) ? R.style.Theme_MoneBank_Customer :
+                                    R.style.Theme_MoneBank), R.attr.mbTextPrimary));
+            binding.toolbar.setNavigationIcon(back);
+            binding.toolbar.setNavigationContentDescription(R.string.action_up);
         }
         if (nav.getCurrentDestination() != null &&
                 !ScreenNavigator.allowed(state.profile, nav.getCurrentDestination().getId())) {
@@ -290,9 +350,23 @@ public final class MainActivity extends AppCompatActivity {
 
     public static android.content.Context screenContext(androidx.fragment.app.Fragment fragment) {
         AuthRepository.State state = AuthRepository.getInstance().state().getValue();
-        boolean light = state.phase == AuthRepository.Phase.READY &&
-                "CUSTOMER".equals(state.profile.role) &&
-                !(fragment instanceof com.example.monebank.ui.HomeFragment);
+        boolean customer = state.phase == AuthRepository.Phase.READY &&
+                "CUSTOMER".equals(state.profile.role);
+        boolean retainedScreen = fragment instanceof com.example.monebank.ui.ChatFragment || fragment instanceof com.example.monebank.ui.KycFragment ||
+                fragment instanceof com.example.monebank.ui.ProfileFragment ||
+                fragment instanceof com.example.monebank.ui.TransferFragment ||
+                fragment instanceof com.example.monebank.ui.VerifyTransactionFragment ||
+                fragment instanceof com.example.monebank.ui.HistoryFragment || fragment instanceof com.example.monebank.ui.AccountDetailFragment
+                || fragment instanceof com.example.monebank.ui.ServicesFragment || fragment instanceof com.example.monebank.ui.MapFragment;
+        if (state.phase == AuthRepository.Phase.CHECKING && retainedScreen &&
+                fragment.requireActivity() instanceof MainActivity) {
+            MainActivity activity = (MainActivity) fragment.requireActivity();
+            String identity = activity.restoredIdentity != null ?
+                    activity.restoredIdentity : activity.renderedIdentity;
+            // Saved identity selects colors only. The shell still requires server READY.
+            customer = identity != null && identity.endsWith(":CUSTOMER");
+        }
+        boolean light = customer && !(fragment instanceof com.example.monebank.ui.HomeFragment);
         return new androidx.appcompat.view.ContextThemeWrapper(
                 fragment.requireContext(),
                 light ? R.style.Theme_MoneBank_Customer : R.style.Theme_MoneBank
@@ -328,13 +402,7 @@ public final class MainActivity extends AppCompatActivity {
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(background));
         binding.toolbar.setBackgroundColor(surface);
         binding.toolbar.setTitleTextColor(themeColor(context, R.attr.mbWordmark));
-        if (binding.toolbar.getNavigationIcon() != null)
-            binding.toolbar.getNavigationIcon().mutate().setTint(
-                    themeColor(
-                            context,
-                            R.attr.mbTextPrimary
-                    )
-            );
+        binding.toolbar.setNavigationIconTint(themeColor(context, R.attr.mbTextPrimary));
         binding.navigation.setBackgroundColor(surface);
         android.content.res.ColorStateList navigationColors = new android.content.res.ColorStateList(
                 new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
@@ -351,8 +419,8 @@ public final class MainActivity extends AppCompatActivity {
                 getWindow(),
                 getWindow().getDecorView()
         );
-        bars.setAppearanceLightStatusBars(light);
-        bars.setAppearanceLightNavigationBars(light);
+        bars.setAppearanceLightStatusBars(true);
+        bars.setAppearanceLightNavigationBars(true);
         if (android.os.Build.VERSION.SDK_INT < 27)
             getWindow().setNavigationBarColor(
                     androidx.core.content.ContextCompat.getColor(

@@ -32,6 +32,15 @@ def identities(emulator):
         "disabled": ("CUSTOMER", "ACTIVE"),
         "space-password": ("CUSTOMER", "ACTIVE"),
     }
+    names = {
+        "customer": "Nguyễn Minh An",
+        "officer": "Lê Ngọc Mai",
+        "locked": "Phạm Tuấn Anh",
+        "invalid-role": "Vũ Hải Nam",
+        "missing-role": "Đỗ Bảo Ngọc",
+        "disabled": "Hoàng Gia Hân",
+        "space-password": "Bùi Thanh Tùng",
+    }
     for index, (label, profile) in enumerate(cases.items()):
         uid = "test-" + label
         password = (
@@ -57,7 +66,7 @@ def identities(emulator):
                 {
                     "status": profile[1],
                     "role": profile[0],
-                    "displayName": "Người dùng thử " + label,
+                    "displayName": names[label],
                     "phone": phone,
                     "email": label + "@test.invalid",
                     "dateOfBirth": "2000-01-15",

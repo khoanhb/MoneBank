@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true">
+
+    <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/page_padding">
+
+        <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/kyc_heading"
+                android:textAppearance="@style/Text.MoneBank.Title" />
+
+        <TextView
+                android:id="@+id/status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:textAppearance="@style/Text.MoneBank.Body" />
+
+        <TextView
+                android:id="@+id/message"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:textAppearance="@style/Text.MoneBank.Body" />
+
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/refresh"
+                style="@style/Widget.MoneBank.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/action_refresh" />
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/backToQueue"
+                style="@style/Widget.MoneBank.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/kyc_queue" />
+        <EditText
+                android:id="@+id/assistedUid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:hint="@string/kyc_customer_uid"
+                android:inputType="textNoSuggestions"
+                android:maxLength="128"
+                android:saveEnabled="false"
+                android:importantForAutofill="no" />
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/assist"
+                style="@style/Widget.MoneBank.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/kyc_assist" />
+
+        <LinearLayout
+                android:id="@+id/cases"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+        <TextView android:id="@+id/referenceTitle" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_16"
+                android:textAppearance="@style/Text.MoneBank.Section" android:text="@string/kyc_reference"
+                android:visibility="gone" />
+        <ImageView
+                android:id="@+id/reference"
+                android:layout_width="match_parent"
+                android:layout_height="144dp"
+                android:layout_marginTop="@dimen/space_12"
+                android:background="?attr/mbSurfaceSoft"
+                android:contentDescription="@string/kyc_reference"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/pickReference"
+                style="@style/Widget.MoneBank.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/kyc_pick_reference" />
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/captureReference"
+                style="@style/Widget.MoneBank.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/kyc_capture_reference" />
+        <TextView android:id="@+id/selfieTitle" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_16"
+                android:textAppearance="@style/Text.MoneBank.Section" android:text="@string/kyc_selfie"
+                android:visibility="gone" />
+        <ImageView
+                android:id="@+id/selfie"
+                android:layout_width="match_parent"
+                android:layout_height="144dp"
+                android:layout_marginTop="@dimen/space_12"
+                android:background="?attr/mbSurfaceSoft"
+                android:contentDescription="@string/kyc_selfie"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/pickSelfie"
+                style="@style/Widget.MoneBank.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/kyc_pick_selfie" />
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/captureSelfie"
+                style="@style/Widget.MoneBank.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/kyc_capture_selfie" />
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/submit"
+                style="@style/Widget.MoneBank.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_12"
+                android:minHeight="48dp"
+                android:text="@string/kyc_submit" />
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/viewEvidence"
+                style="@style/Widget.MoneBank.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/kyc_view_evidence" />
+        <EditText
+                android:id="@+id/reason"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:hint="@string/kyc_review_reason"
+                android:inputType="textCapSentences|textMultiLine"
+                android:maxLength="250"
+                android:saveEnabled="false"
+                android:importantForAutofill="no" />
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/approve"
+                style="@style/Widget.MoneBank.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_12"
+                android:minHeight="48dp"
+                android:text="@string/kyc_approve" />
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/reject"
+                style="@style/Widget.MoneBank.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_12"
+                android:minHeight="48dp"
+                android:textColor="?attr/mbError"
+                android:text="@string/kyc_reject" />
+    </LinearLayout>
+</ScrollView>

@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:aapt="http://schemas.android.com/aapt"
         xmlns:app="http://schemas.android.com/apk/res-auto"
         android:id="@+id/accountCard"
         style="@style/Widget.MoneBank.Card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="8dp"
         android:clickable="true"
         android:focusable="true"
         android:foreground="?attr/selectableItemBackground">
@@ -17,35 +18,30 @@
             android:orientation="vertical"
             android:padding="20dp">
 
-        <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-
-            <ImageView
-                    android:id="@+id/accountIcon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_gravity="start|center_vertical"
-                    android:src="@drawable/ic_bank"
-                    android:importantForAccessibility="no"
-                    app:tint="?attr/mbBrand" />
-
-            <TextView
-                    android:id="@+id/tvType"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="36dp"
-                    android:layout_gravity="center_vertical"
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <ImageView android:id="@+id/accountIcon" android:layout_width="24dp" android:layout_height="24dp"
+                    android:src="@drawable/ic_bank" app:tint="?attr/mbBrand" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/tvType" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="wrap_content" android:layout_marginStart="8dp"
                     android:textAppearance="@style/Text.MoneBank.Section" />
-        </FrameLayout>
-
+            <ImageView android:id="@+id/brandLines" android:layout_width="64dp" android:layout_height="24dp"
+                    android:importantForAccessibility="no" android:visibility="gone">
+                <aapt:attr name="android:src">
+                    <vector android:width="64dp" android:height="24dp" android:viewportWidth="64" android:viewportHeight="24">
+                        <path android:pathData="M3,-4 Q23,21 66,8" android:strokeColor="#91BCB7" android:strokeWidth="1.2"/>
+                        <path android:pathData="M1,-2 Q22,27 66,12" android:strokeColor="#7289A7" android:strokeWidth="1.2"/>
+                        <path android:pathData="M0,2 Q22,31 66,16" android:strokeColor="#546D8D" android:strokeWidth="1.2"/>
+                    </vector>
+                </aapt:attr>
+            </ImageView>
+        </LinearLayout>
         <TextView
                 android:id="@+id/tvAmountLabel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:textAppearance="@style/Text.MoneBank.Label"
                 android:text="@string/available_label"
-                android:layout_marginTop="20dp" />
+                android:layout_marginTop="8dp" />
 
         <TextView
                 android:id="@+id/tvAmount"
@@ -60,7 +56,7 @@
                 android:layout_height="wrap_content"
                 android:textAppearance="@style/Text.MoneBank.Label"
                 android:text="@string/account_number_label"
-                android:layout_marginTop="16dp" />
+                android:layout_marginTop="8dp" />
 
         <TextView
                 android:id="@+id/tvNumber"
@@ -75,7 +71,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:maxWidth="288dp"
-                android:layout_marginTop="16dp" />
+                android:layout_marginTop="8dp" />
 
         <TextView
                 android:id="@+id/tvOpen"
@@ -83,7 +79,7 @@
                 android:layout_height="wrap_content"
                 android:textAppearance="@style/Text.MoneBank.Label"
                 android:text="@string/open_account_hint"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="8dp"
                 android:textColor="?attr/mbBrand" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

@@ -111,7 +111,10 @@ def enrolled(bank, clock):
 def test_S01_enroll_activate(bank, clock):
     db, uid, *_ = bank
     user, totp = enrolled(bank, clock)
-    assert security.factor_status(db, uid) == dict(confirmed=False, enrolled=True, lockedUntil=None)
+    status = security.factor_status(db, uid)
+    assert status["enrolled"] and not status["confirmed"]
+    assert status["lockedUntil"] is None and status["enrollmentVersion"]
+    assert "otpauthUri" not in status and "encryptedTotpSecret" not in status
     with pytest.raises(HTTPException) as error:
         security.enroll_totp(db, user)
     assert error.value.status_code == 409
@@ -123,6 +126,49 @@ def test_S01_enroll_activate(bank, clock):
     factor = db.collection("securityFactors").document(uid).get().to_dict()
     assert factor["encryptedTotpSecret"] != totp.secret
     assert security.matching_counter(factor, totp.at(clock[0]), clock[0]) is None
+
+
+def test_S03_pending_response_lost_versioned_recovery(bank, clock):
+    db, uid, *_ = bank
+    user, _ = enrolled(bank, clock)
+    version = security.factor_status(db, uid)["enrollmentVersion"]
+    with pytest.raises(HTTPException, match="RECENT_LOGIN_REQUIRED"):
+        security.enroll_totp(db, dict(user, auth_time=0), version)
+    recovered = security.enroll_totp(db, user, version)
+    with pytest.raises(HTTPException, match="TOTP_VERSION_CONFLICT"):
+        security.enroll_totp(db, user, version)
+    current = recovered["enrollmentVersion"]
+    otp = pyotp.parse_uri(recovered["otpauthUri"]).at(clock[0])
+    with pytest.raises(HTTPException, match="TOTP_VERSION_CONFLICT"):
+        security.activate_totp(db, user, otp, version)
+    assert security.activate_totp(db, user, otp, current) == {"confirmed": True}
+    with pytest.raises(HTTPException, match="TOTP_ALREADY_ENROLLED_SUPPORT_REQUIRED"):
+        security.enroll_totp(db, user, current)
+    assert security.factor_status(db, uid)["enrollmentVersion"] is None
+
+
+def test_pending_legacy_factor_and_concurrent_recovery(bank, clock):
+    from firebase_admin import firestore
+
+    db, uid, *_ = bank
+    user, _ = enrolled(bank, clock)
+    ref = db.collection("securityFactors").document(uid)
+    ref.update({"enrollmentVersion": firestore.DELETE_FIELD, "failedAttempts": 2})
+    assert security.factor_status(db, uid)["enrollmentVersion"] == "legacy"
+    recovered = security.enroll_totp(db, user, "legacy")
+    assert ref.get().get("failedAttempts") == 2
+    version = recovered["enrollmentVersion"]
+
+    def recover(_):
+        try:
+            security.enroll_totp(db, user, version)
+            return 200
+        except HTTPException as error:
+            return error.status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(recover, range(2))) == [200, 409]
+    assert ref.get().get("failedAttempts") == 2
 
 
 def test_S05_recent_login_and_no_reset(bank, clock):
@@ -185,12 +231,15 @@ def test_T01_T05_T08_T12_success_response_lost_retry(bank, clock):
     clock[0] += timedelta(days=1)
     assert service.confirm(db, uid, op["id"], "000000") == result
     detail = service.transaction_detail(db, other, result["transactionId"])
-    assert len(detail["entries"]) == 2
+    assert len(detail["entries"]) == 1
     assert sorted((e["side"], e["amountVnd"], e["balanceAfterVnd"]) for e in detail["entries"]) == [
         ("CREDIT", 100_000, 300_000),
-        ("DEBIT", 100_000, 900_000),
     ]
     assert balances(bank) == [900_000, 300_000]
+    assert "sourceOwnerUid" not in detail and "participantUids" not in detail
+    assert detail["accountIds"] == [bank[4]]
+    own = service.transaction_detail(db, uid, result["transactionId"])
+    assert own["entries"] == [dict(accountId=bank[3], side="DEBIT", amountVnd=100_000, balanceAfterVnd=900_000)]
 
 
 def test_T05_duplicate_confirm_race(bank, clock):
@@ -297,7 +346,7 @@ def test_T09_failure_between_writes_rolls_back(bank, clock, monkeypatch):
     original = Transaction.create
 
     def fail(self, ref, data, *args, **kwargs):
-        if ref.parent.id == "entries":
+        if ref.parent.id == "history":
             raise RuntimeError("injected before commit")
         return original(self, ref, data, *args, **kwargs)
 
@@ -307,6 +356,8 @@ def test_T09_failure_between_writes_rolls_back(bank, clock, monkeypatch):
             service.confirm(bank[0], bank[1], op["id"], totp.at(clock[0]))
     assert balances(bank) == [1_000_000, 200_000]
     assert not bank[0].collection("transactions").document(op["id"]).get().exists
+    for actor in bank[1:3]:
+        assert not bank[0].collection("clientProfiles").document(actor).collection("history").document(op["id"]).get().exists
     assert service.confirm(bank[0], bank[1], op["id"], totp.at(clock[0]))["state"] == "SUCCEEDED"
 
 
@@ -334,7 +385,7 @@ def test_T10_history_participant_vietnam_month_and_cursor(bank, clock):
         service.get_operation(db, other, a["id"])
 
 
-def test_high_value_proof_binding_and_atomic_consume(bank, clock):
+def test_high_value_proof_binding_and_atomic_consume(bank, clock, monkeypatch):
     db, uid, _, source, _, _ = bank
     db.collection("accounts").document(source).update({"balanceVnd": 20_000_000})
     totp = active(bank, clock)
@@ -363,14 +414,63 @@ def test_high_value_proof_binding_and_atomic_consume(bank, clock):
             service.confirm(db, uid, op["id"], totp.at(clock[0]), ref.id)
         assert balances(bank) == [20_000_000, 200_000]
     ref.set(proof)
+    from google.cloud.firestore_v1.transaction import Transaction
+    create = Transaction.create
+    def fail_history(self, target_ref, data, *args, **kwargs):
+        if target_ref.parent.id == "history":
+            raise RuntimeError("history commit failed")
+        return create(self, target_ref, data, *args, **kwargs)
+    with monkeypatch.context() as patch:
+        patch.setattr(Transaction, "create", fail_history)
+        with pytest.raises(RuntimeError):
+            service.confirm(db, uid, op["id"], totp.at(clock[0]), ref.id)
+    assert ref.get().to_dict()["consumedAt"] is None
+    assert balances(bank) == [20_000_000, 200_000]
+    assert not db.collection("transactions").document(op["id"]).get().exists
     assert service.confirm(db, uid, op["id"], totp.at(clock[0]), ref.id)["state"] == "SUCCEEDED"
     assert ref.get().to_dict()["consumedAt"] == clock[0]
 
 
 def test_rate_limit_uid_and_ip(bank, clock):
     db, uid, *_ = bank
-    security.rate_limit(db, uid, "peer", "test", limit=1)
-    for actor, peer in ((uid, "other-peer"), ("other-uid", "peer")):
+    peer = "peer-" + uuid4().hex
+    security.rate_limit(db, uid, peer, "test", limit=1)
+    for actor, peer in ((uid, "other-" + peer), ("other-" + uid, peer)):
         with pytest.raises(HTTPException) as error:
             security.rate_limit(db, actor, peer, "test", limit=1)
         assert error.value.status_code == 429
+
+
+def test_m4a_same_owner_views_equal_timestamp_cursor_and_rollback_factor(bank, clock):
+    db, uid, _, source, target, _ = bank
+    db.collection("accounts").document(target).update({"ownerUid": uid})
+    totp = active(bank, clock)
+    records = []
+    for _ in range(3):
+        op = intent(bank, amountVnd=10_000)
+        service.confirm(db, uid, op["id"], totp.at(clock[0]))
+        records.append(op["id"])
+        clock[0] += timedelta(seconds=30)
+    stamp = clock[0]
+    for tid in records:
+        db.collection("clientProfiles").document(uid).collection("history").document(tid).update({"createdAt": stamp})
+        detail = service.transaction_detail(db, uid, tid)
+        assert detail["direction"] == "SELF"
+        assert detail["accountIds"] == [source, target]
+        assert len(detail["entries"]) == 2
+    cursor = None
+    seen = []
+    for _ in records:
+        page = service.history(db, uid, "2026-10", cursor=cursor, limit=1)
+        seen.append(page["transactions"][0]["id"])
+        cursor = page["nextCursor"]
+    assert seen == sorted(records, reverse=True) and cursor is None
+    with pytest.raises(HTTPException):
+        service.history(db, "outsider", "2026-10", cursor=records[0])
+
+
+def test_m4a_poll_expiry_releases_pending_but_success_survives(bank, clock):
+    op = intent(bank)
+    clock[0] += timedelta(minutes=6)
+    assert service.get_operation(bank[0], bank[1], op["id"])["state"] == "EXPIRED"
+    assert balances(bank) == [1_000_000, 200_000]
