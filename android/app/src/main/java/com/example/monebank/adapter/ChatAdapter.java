@@ -38,7 +38,18 @@ public final class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.Holder> 
     @Override public void onBindViewHolder(@NonNull Holder holder, int position) {
         Message msg = rows.get(position);
         ItemChatMessageBinding row = holder.row;
-        row.author.setText(msg.reply == null ? R.string.chat_user : R.string.nav_chat);
+        boolean fromUser = msg.reply == null;
+        row.author.setText(fromUser ? R.string.chat_user : R.string.nav_chat);
+        row.getRoot().setGravity(fromUser ? android.view.Gravity.END : android.view.Gravity.START);
+        android.content.Context context = row.message.getContext();
+        float density = context.getResources().getDisplayMetrics().density;
+        int windowDp = context.getResources().getConfiguration().screenWidthDp;
+        row.message.setMaxWidth(Math.round(Math.min(560, (windowDp - 32) * .82f) * density));
+        android.graphics.drawable.GradientDrawable bubble = new android.graphics.drawable.GradientDrawable();
+        bubble.setCornerRadius(density * 12);
+        bubble.setColor(androidx.core.content.ContextCompat.getColor(context,
+                fromUser ? R.color.action_surface : R.color.saving_surface));
+        row.message.setBackground(bubble);
         row.message.setText(msg.text());
         row.open.setVisibility(View.GONE);
         row.open.setOnClickListener(null);

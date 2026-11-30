@@ -5,6 +5,11 @@ import os
 from urllib.parse import urlsplit
 
 
+def kyc_liveness_required():
+    return (os.environ.get("MONEBANK_MODE") in {"emulator", "cloud"}
+            and os.environ.get("KYC_LIVENESS_REQUIRED") == "true")
+
+
 @dataclass(frozen=True)
 class RoutingSettings:
     key: str = field(repr=False)

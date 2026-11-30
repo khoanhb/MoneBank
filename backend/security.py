@@ -5,6 +5,9 @@ from firebase_admin.exceptions import FirebaseError
 from google.api_core.exceptions import GoogleAPICallError, RetryError
 from google.auth.exceptions import GoogleAuthError
 import time
+import hashlib
+import hmac
+import secrets
 
 bearer = HTTPBearer(auto_error=False)
 CLOCK_SKEW_SECONDS = 5
@@ -116,6 +119,276 @@ def require_recent(user):
         raise HTTPException(403, "RECENT_LOGIN_REQUIRED")
     if user["role"] != "CUSTOMER":
         raise HTTPException(403, "CUSTOMER_REQUIRED")
+
+
+def smart_otp_enabled(uid):
+    if os.environ.get("SMART_OTP_ENABLED") != "true":
+        return False
+    mode = os.environ.get("MONEBANK_MODE")
+    if mode == "emulator":
+        return True
+    return (mode == "cloud" and bool(uid)
+            and os.environ.get("SMART_OTP_CLOUD_CUSTOMERS") == "true")
+
+
+def smart_otp_required(uid):
+    return os.environ.get("MONEBANK_MODE") == "cloud" and smart_otp_enabled(uid)
+
+
+def require_smart_otp(uid):
+    if not smart_otp_enabled(uid):
+        raise HTTPException(404, "SMART_OTP_DISABLED")
+
+
+def smart_cipher():
+    try:
+        return Fernet(os.environ["SMART_OTP_ENCRYPTION_KEY"].encode())
+    except (KeyError, ValueError):
+        raise HTTPException(503, "SMART_OTP_KEY_UNAVAILABLE") from None
+
+
+def smart_pin_digest(pin, salt):
+    return hashlib.scrypt(pin.encode("ascii"), salt=bytes.fromhex(salt),
+                          n=2**14, r=8, p=1, dklen=32).hex()
+
+
+def smart_code(factor, message):
+    try:
+        key = smart_cipher().decrypt(factor["encryptedSmartSecret"].encode())
+    except (InvalidToken, KeyError):
+        raise HTTPException(503, "SMART_OTP_KEY_UNAVAILABLE") from None
+    mac = hmac.digest(key, message.encode("ascii"), "sha256")
+    return f"{int.from_bytes(mac[:4], 'big') % 1_000_000:06d}"
+
+
+def smart_status(db, uid):
+    factor = db.collection("securityFactors").document(uid).get().to_dict() or {}
+    smart = factor.get("method") == "SMART_OTP"
+    return {"enabled": smart_otp_enabled(uid), "confirmed": smart and factor.get("confirmed", False),
+            "legacyActive": not smart and factor.get("confirmed", False),
+            "enrollmentId": factor.get("enrollmentVersion") if smart and factor.get("confirmed") else None}
+
+
+def replacement_profile(profile):
+    from backend.services.kyc_service import customer
+    customer_profile = customer(profile)
+    if (customer_profile.get("kycStatus") != "APPROVED" or not customer_profile.get("kycCaseId")
+            or customer_profile.get("kycVersion") is None):
+        raise HTTPException(403, "KYC_APPROVAL_REQUIRED")
+    return customer_profile
+
+
+def start_smart_replacement(db, user, pin, request_id):
+    require_smart_otp(user["uid"])
+    require_recent(user)
+    uid = user["uid"]
+    ref = db.document("securityFactors/" + uid)
+    profile_ref = db.document("users/" + uid)
+    identifier = hashlib.sha256((uid + "\0" + request_id).encode()).hexdigest()[:32]
+    marker_ref = db.document("auditEvents/smart-start-" + identifier)
+    secret = secrets.token_bytes(32)
+    encrypted = smart_cipher().encrypt(secret).decode()
+
+    @firestore.transactional
+    def commit(tx):
+        profile = replacement_profile(profile_ref.get(transaction=tx))
+        factor = ref.get(transaction=tx).to_dict() or {}
+        marker = marker_ref.get(transaction=tx)
+        stamp = security_now()
+        if factor.get("method") != "SMART_OTP" or not factor.get("confirmed"):
+            return None, (409, "SMART_OTP_NOT_ACTIVE")
+        if factor.get("lockedUntil") and factor["lockedUntil"] > stamp:
+            return None, (429, "SMART_OTP_LOCKED")
+        if not hmac.compare_digest(smart_pin_digest(pin, factor["pinSalt"]), factor["pinHash"]):
+            tx.update(ref, failed_factor(factor, stamp))
+            return None, (422, "SMART_OTP_INVALID")
+        if factor.get("enrollmentVersion") == identifier:
+            return {"confirmed": True, "enrollmentId": identifier}, None
+        pending = factor.get("smartReplacement") or {}
+        if pending.get("enrollmentVersion") == identifier:
+            if (pending["enrollmentExpiresAt"] <= stamp or pending["kycVersion"] != profile["kycVersion"]
+                    or pending["kycCaseId"] != profile["kycCaseId"]):
+                return None, (409, "SMART_OTP_ENROLLMENT_INVALID")
+        else:
+            if marker.exists:
+                return None, (409, "SMART_OTP_ENROLLMENT_INVALID")
+            pending = dict(method="SMART_OTP", confirmed=False, enrollmentVersion=identifier,
+                           previousEnrollmentVersion=factor["enrollmentVersion"], encryptedSmartSecret=encrypted,
+                           pinSalt=factor["pinSalt"], pinHash=factor["pinHash"], lastUsedCounter=-1,
+                           failedAttempts=0, lockedUntil=None, kycVersion=profile["kycVersion"],
+                           kycCaseId=profile["kycCaseId"], enrollmentExpiresAt=stamp + timedelta(minutes=5),
+                           createdAt=stamp)
+            tx.update(ref, {"smartReplacement": pending})
+            tx.create(marker_ref, dict(action="SMART_OTP_DEVICE_REPLACEMENT_STARTED", actorUid=uid,
+                                      targetId=uid, enrollmentVersion=identifier, createdAt=stamp))
+        key = smart_cipher().decrypt(pending["encryptedSmartSecret"].encode()).hex()
+        return {"confirmed": False, "enrollmentId": identifier, "deviceSecret": key,
+                "expiresAt": pending["enrollmentExpiresAt"]}, None
+
+    result, error = commit_transaction(db, commit)
+    if error:
+        raise HTTPException(*error)
+    return result
+
+
+def finish_smart_replacement(db, user, identifier, body):
+    import base64
+    from backend.services import kyc_service as kyc
+    require_smart_otp(user["uid"])
+    require_recent(user)
+    uid = user["uid"]
+    ref = db.document("securityFactors/" + uid)
+    profile_ref = db.document("users/" + uid)
+    profile = replacement_profile(profile_ref.get())
+
+    def checked(factor, current, stamp):
+        if factor.get("lockedUntil") and factor["lockedUntil"] > stamp:
+            raise HTTPException(429, "SMART_OTP_LOCKED")
+        if factor.get("method") != "SMART_OTP" or not factor.get("confirmed"):
+            raise HTTPException(409, "SMART_OTP_NOT_ACTIVE")
+        if (factor.get("enrollmentVersion") == identifier
+                and factor.get("replacementKycVersion") == current["kycVersion"]):
+            pending = factor
+        else:
+            pending = factor.get("smartReplacement") or {}
+            if (pending.get("enrollmentVersion") != identifier
+                    or pending.get("previousEnrollmentVersion") != factor.get("enrollmentVersion")
+                    or pending.get("kycVersion") != current["kycVersion"]
+                    or pending.get("kycCaseId") != current["kycCaseId"]
+                    or pending.get("pinHash") != factor.get("pinHash")
+                    or pending.get("enrollmentExpiresAt", stamp) <= stamp):
+                raise HTTPException(409, "SMART_OTP_ENROLLMENT_INVALID")
+        return pending
+
+    # Validate possession before spending work on face matching. Attempts persist on the active factor.
+    @firestore.transactional
+    def check_code(tx):
+        current = replacement_profile(profile_ref.get(transaction=tx))
+        factor = ref.get(transaction=tx).to_dict() or {}
+        pending = checked(factor, current, security_now())
+        if not hmac.compare_digest(smart_code(pending, "replace:" + identifier), body.otpCode):
+            tx.update(ref, failed_factor(factor, security_now()))
+            return False, False
+        return True, factor.get("enrollmentVersion") == identifier
+
+    valid, activated = commit_transaction(db, check_code)
+    if not valid:
+        raise HTTPException(422, "SMART_OTP_INVALID")
+    if activated:
+        return {"confirmed": True, "enrollmentId": identifier}
+    approved = kyc.case_for(db, profile["kycCaseId"], uid, False)
+    if approved["status"] != "APPROVED" or approved["version"] != profile["kycVersion"]:
+        raise HTTPException(403, "KYC_APPROVAL_REQUIRED")
+    kyc.compare(kyc.decode(base64.b64encode(kyc.read_evidence(profile["kycCaseId"], "selfie"))),
+                kyc.decode(body.selfie), reference_error="KYC_REFERENCE_NO_FACE", selfie_error="KYC_SELFIE_NO_FACE")
+
+    @firestore.transactional
+    def activate(tx):
+        current = replacement_profile(profile_ref.get(transaction=tx))
+        factor = ref.get(transaction=tx).to_dict() or {}
+        pending = checked(factor, current, security_now())
+        if current["kycVersion"] != profile["kycVersion"] or current["kycCaseId"] != profile["kycCaseId"]:
+            raise HTTPException(409, "KYC_VERSION_CONFLICT")
+        if not hmac.compare_digest(smart_code(pending, "replace:" + identifier), body.otpCode):
+            raise HTTPException(422, "SMART_OTP_INVALID")
+        if factor.get("enrollmentVersion") == identifier:
+            return
+        active = {key: value for key, value in pending.items() if key not in {"kycVersion", "kycCaseId"}}
+        active.update(confirmed=True, replacementKycVersion=current["kycVersion"], activatedAt=security_now())
+        tx.set(ref, active)
+        tx.create(db.document("auditEvents/smart-device-" + identifier), dict(
+            action="SMART_OTP_DEVICE_REPLACED", actorUid=uid, targetId=uid,
+            previousEnrollmentVersion=factor["enrollmentVersion"], enrollmentVersion=identifier,
+            kycVersion=current["kycVersion"], createdAt=security_now()))
+
+    commit_transaction(db, activate)
+    return {"confirmed": True, "enrollmentId": identifier}
+
+
+def enroll_smart_otp(db, user, pin, legacy_otp=None):
+    require_smart_otp(user["uid"])
+    require_recent(user)
+    ref = db.collection("securityFactors").document(user["uid"])
+    enrollment_id = uuid4().hex
+    secret = secrets.token_bytes(32)
+    encrypted = smart_cipher().encrypt(secret).decode()
+    salt = secrets.token_hex(16)
+    pin_hash = smart_pin_digest(pin, salt)
+
+    @firestore.transactional
+    def commit(tx):
+        previous = ref.get(transaction=tx).to_dict() or {}
+        stamp = security_now()
+        pending = dict(method="SMART_OTP", confirmed=False, enrollmentVersion=enrollment_id,
+                         encryptedSmartSecret=encrypted, pinSalt=salt, pinHash=pin_hash,
+                         lastUsedCounter=-1, failedAttempts=0, lockedUntil=None,
+                         enrollmentExpiresAt=stamp + timedelta(minutes=5), createdAt=stamp)
+        if previous.get("lockedUntil") and previous["lockedUntil"] > stamp:
+            return 429, "SMART_OTP_LOCKED"
+        if previous.get("confirmed"):
+            if previous.get("method") == "SMART_OTP" or legacy_otp is None:
+                return 409, "SMART_OTP_REPLACEMENT_REQUIRES_VERIFICATION"
+            counter = matching_counter(previous, legacy_otp, stamp)
+            if counter is None:
+                tx.update(ref, failed_factor(previous, stamp))
+                return 422, "OTP_INVALID_OR_REPLAYED"
+            tx.update(ref, dict(smartMigration=pending, lastUsedCounter=counter,
+                                failedAttempts=0, lockedUntil=None))
+        else:
+            if legacy_otp is not None:
+                return 409, "TOTP_NOT_ACTIVE"
+            tx.set(ref, pending)
+        return None
+
+    error = commit_transaction(db, commit)
+    if error:
+        raise HTTPException(*error)
+    return {"enrollmentId": enrollment_id, "deviceSecret": secret.hex()}
+
+
+def activate_smart_otp(db, user, enrollment_id, code):
+    require_smart_otp(user["uid"])
+    require_recent(user)
+    ref = db.collection("securityFactors").document(user["uid"])
+
+    @firestore.transactional
+    def commit(tx):
+        factor = ref.get(transaction=tx).to_dict() or {}
+        stamp = security_now()
+        migration = factor.get("confirmed") and factor.get("method") != "SMART_OTP"
+        if factor.get("lockedUntil") and factor["lockedUntil"] > stamp:
+            return 429, "SMART_OTP_LOCKED"
+        if migration:
+            pending = factor.get("smartMigration") or {}
+            if (pending.get("enrollmentVersion") != enrollment_id
+                    or pending["enrollmentExpiresAt"] <= stamp):
+                return 409, "SMART_OTP_ENROLLMENT_INVALID"
+            if not hmac.compare_digest(smart_code(pending, "activate:" + enrollment_id), code):
+                tx.update(ref, failed_factor(factor, stamp))
+                return 422, "SMART_OTP_INVALID"
+            tx.set(ref, dict(pending, confirmed=True))
+            return None
+        if (factor.get("method") != "SMART_OTP" or factor.get("enrollmentVersion") != enrollment_id):
+            return 409, "SMART_OTP_ENROLLMENT_INVALID"
+        if factor["enrollmentExpiresAt"] <= stamp and not factor.get("confirmed"):
+            return 409, "SMART_OTP_ENROLLMENT_INVALID"
+        if not hmac.compare_digest(smart_code(factor, "activate:" + enrollment_id), code):
+            tx.update(ref, failed_factor(factor, stamp))
+            return 422, "SMART_OTP_INVALID"
+        if not factor.get("confirmed"):
+            tx.update(ref, dict(confirmed=True, failedAttempts=0, lockedUntil=None))
+        return None
+
+    error = commit_transaction(db, commit)
+    if error:
+        raise HTTPException(*error)
+    return {"confirmed": True}
+
+
+def verify_smart_otp(factor, pin, message, code):
+    valid_pin = hmac.compare_digest(smart_pin_digest(pin, factor["pinSalt"]), factor["pinHash"])
+    valid_code = hmac.compare_digest(smart_code(factor, message), code)
+    return valid_pin and valid_code
 
 
 def factor_status(db, uid):

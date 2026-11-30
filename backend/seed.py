@@ -342,6 +342,63 @@ def demo_product_funds(db, settings, apply=False):
     return commit_transaction(db, commit)
 
 
+def initialize_report_cash_fund(db, settings, confirmed_project, apply=False):
+    """Approved report-only opening; no customer account writes and no replenishment."""
+    if (settings.mode != "cloud" or settings.project_id != "monebank-20d81"
+            or confirmed_project != settings.project_id or db.project != settings.project_id):
+        raise ValueError("Approved report cloud project must match exactly")
+    from backend.services.account_service import CASH_VAULT
+    amount = 200_000_000
+    opening_id = "demo-cash-opening-200m-v1"
+    ledger = db.collection("transactions").document(opening_id)
+    capital = db.collection("accounts").document("demo-opening-capital")
+    fund = db.collection("accounts").document(CASH_VAULT)
+    debit = ledger.collection("entries").document("capital")
+    credit = ledger.collection("entries").document("cash")
+    audit = db.collection("auditEvents").document(opening_id)
+
+    @firestore.transactional
+    def commit(tx):
+        refs = [ledger, capital, fund, debit, credit, audit]
+        snapshots = [ref.get(transaction=tx) for ref in refs]
+        if any(doc.exists for doc in snapshots):
+            if not all(doc.exists for doc in snapshots):
+                raise ValueError("Incomplete existing opening; abort without repair/reset")
+            record, equity, cash, out, incoming, event = [doc.to_dict() for doc in snapshots]
+            expected_debit = dict(accountId=capital.id, side="DEBIT", amountVnd=amount, balanceAfterVnd=-amount)
+            expected_credit = dict(accountId=fund.id, side="CREDIT", amountVnd=amount, balanceAfterVnd=amount)
+            if (record.get("kind") != "DEMO_CASH_OPENING" or record.get("amountVnd") != amount
+                    or record.get("status") != "SUCCEEDED" or record.get("simulation") is not True
+                    or equity.get("openingId") != opening_id or equity.get("type") != "SYSTEM_EQUITY"
+                    or equity.get("balanceVnd") != -amount or equity.get("currency") != "VND"
+                    or cash.get("openingId") != opening_id or cash.get("type") != "SYSTEM"
+                    or cash.get("purpose") != "CASH" or cash.get("ownerUid") != "__bank__"
+                    or cash.get("currency") != "VND" or cash.get("status") != "ACTIVE"
+                    or type(cash.get("balanceVnd")) is not int or not 0 <= cash["balanceVnd"] <= amount
+                    or cash.get("reservedVnd") != 0 or out != expected_debit or incoming != expected_credit
+                    or event.get("action") != "APPROVED_DEMO_CASH_OPENING"):
+                raise ValueError("Existing opening differs from approval; abort without writes")
+            return dict(result="ALREADY_INITIALIZED", openingId=opening_id, openingAmountVnd=amount,
+                        currentFundVnd=cash["balanceVnd"], signedOpeningTotalVnd=0, writes=0)
+        if not apply:
+            return dict(result="DRY_RUN_READY", openingId=opening_id, openingAmountVnd=amount,
+                        signedOpeningTotalVnd=0, plannedDocumentWrites=6, writes=0)
+        stamp = now()
+        tx.create(capital, dict(type="SYSTEM_EQUITY", ownerUid="__bank__", currency="VND", status="ACTIVE",
+                               balanceVnd=-amount, reservedVnd=0, simulation=True, openingId=opening_id))
+        tx.create(fund, dict(type="SYSTEM", purpose="CASH", ownerUid="__bank__", currency="VND", status="ACTIVE",
+                            balanceVnd=amount, reservedVnd=0, simulation=True, openingId=opening_id))
+        tx.create(ledger, dict(kind="DEMO_CASH_OPENING", amountVnd=amount, currency="VND", status="SUCCEEDED",
+                              simulation=True, participantUids=[], createdAt=stamp, completedAt=stamp))
+        tx.create(debit, dict(accountId=capital.id, side="DEBIT", amountVnd=amount, balanceAfterVnd=-amount))
+        tx.create(credit, dict(accountId=fund.id, side="CREDIT", amountVnd=amount, balanceAfterVnd=amount))
+        tx.create(audit, dict(action="APPROVED_DEMO_CASH_OPENING", actorUid="LOCAL_APPROVED_BOOTSTRAP",
+                             targetId=opening_id, amountVnd=amount, simulation=True, createdAt=stamp))
+        return dict(result="INITIALIZED", openingId=opening_id, openingAmountVnd=amount,
+                    currentFundVnd=amount, signedOpeningTotalVnd=0, writes=6)
+    return commit_transaction(db, commit)
+
+
 def bootstrap_officer(
     settings,
     project,

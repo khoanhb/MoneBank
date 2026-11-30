@@ -128,7 +128,7 @@ Kiểm từ 09-16/11/2026 trên Firebase Emulator cô lập và Firebase cloud b
 
 Các lượt trước có timeout mạng emulator và hộp thoại ANR Launcher/System UI giữ focus. Sau adb reverse và đóng hộp thoại, các ca nêu trên đã chạy đạt. Test rate-limit dùng IP fixture riêng theo lượt để tránh dữ liệu limiter của clock cố định bị trùng khi chạy lại.
 
-Chưa nghiệm thu authenticator trên điện thoại riêng cho luồng enrollment mới, camera thật/cấp-từ chối quyền/cancel trên máy thật, font lớn và TalkBack. Mã sinh ở fixture không thay bằng chứng dùng authenticator riêng. Hai tài khoản cloud vẫn chưa enroll/confirmed TOTP. Giao dịch tiền đầu cuối và dùng proof trong luồng Android đầy đủ còn thuộc nghiệm thu luồng giao dịch.
+Tại thời điểm kiểm 09–16/11, authenticator riêng, camera thật/cấp-từ chối quyền/cancel trên máy thật, font lớn và TalkBack còn chờ. Hai tài khoản cloud lúc đó chưa enroll/confirmed TOTP. Kết quả cập nhật cho KH A ngày 27/11 được ghi bên dưới. Bằng chứng giao dịch dùng TOTP fixture được ghi riêng với nghiệm thu authenticator của người dùng.
 
 
 ## chuyển tiền và lịch sử - chuyển nội bộ và lịch sử, 16/11/2026
@@ -186,3 +186,169 @@ Giới hạn: loan chỉ là contract/schedule import mô phỏng, không origin
 
 
 **Chốt sau tiếp tục:** API33 bản cuối đạt sản phẩm1/1 trong89,147giây (`bằng chứng local lưu riêng`) và policy giữ snapshot1/1 trong17,14giây (`bằng chứng local lưu riêng`). Đã lấy/xem ảnh savings và policy API33: số dư/rate/kỳ hạn/snapshot và nhãn field luôn hiện đúng theme. API33 Rules đã đạt12/12 trong5,644giây ở lượt trước. Cash race bổ sung đạt1/1; nguồn quỹ riêng theo UID fixture, không dùng quỹ Android để kiểm race. Tổng phạm vi đã qua gồm112ca của suite trước và1ca cash race mới; các lượt source cuối/chạy lại nêu rõ ở bảng, không cộng các lượt trùng. Scanner139candidate/manifest176,125file text không trùng secret local; diff check đạt, index Git rỗng. Runtime kiểm đã dừng, giữ source/log/evidence/key local. tiết kiệm, khoản vay và quỹ mô phỏng hoàn tất phạm vi code và emulator; chưa nghiệm thu thiết bị thật hoặc cloud/deploy.
+
+
+## Kích hoạt TOTP bằng authenticator riêng, 27/11/2026
+
+Người dùng dùng Google Authenticator trên điện thoại riêng để lấy mã và nhập trực tiếp vào MoneBank trên máy ảo API37. Lần đầu bị yêu cầu đăng nhập gần đây. Sau đăng xuất/đăng nhập lại, tạo lại enrollment đang chờ và dùng khóa mới, màn Hồ sơ hiện “TOTP đã kích hoạt”. Sau chuyển Trang chủ rồi quay lại Hồ sơ, ảnh người dùng cung cấp vẫn hiện trạng thái đã kích hoạt và ẩn khóa/ô nhập mã.
+
+Đối chiếu độc lập qua API local kết nối Firebase cloud xác nhận KH A enrolled=true, confirmed=true, KYC APPROVED. KH B enrolled=false, confirmed=false, KYC APPROVED. Chỉ đọc trạng thái, không enroll/activate hoặc thay factor bằng công cụ trong lượt đối chiếu. Người dùng xác nhận đã xóa mục authenticator cũ và đổi tên mục đã kích hoạt thành “MoneBank KH A”.
+
+Nguồn bằng chứng gồm thao tác người dùng báo lại, ảnh màn hình sau thành công và API status. Không sao chép ảnh enrollment chứa khóa vào hồ sơ nghiệm thu. Phần đã đạt là đăng ký/kích hoạt thực tế của KH A và trạng thái giữ khi đổi màn. Chưa kiểm lại mã Google Authenticator trong một giao dịch đầu cuối. Camera thật cùng cấp/từ chối quyền, hủy chụp và xoay màn hình trên điện thoại Android vẫn chờ. Font lớn/TalkBack cũng chưa được nghiệm thu trong lượt này.
+
+## KYC camera máy thật, 29/11/2026
+
+Samsung Galaxy A53 SM_A536E, Android13, app debug trên Firebase Emulator/backend test local. Sau khi cáp USB được cắm lại, ADB reverse bị mất và app báo chưa kiểm tra được hồ sơ; nối lại các cổng test và mở phiên instrumentation mới đã khôi phục trang KYC. Người dùng chụp giấy tờ demo và selfie rồi nộp một lần. Màn hình xác nhận “Đang chờ xét duyệt” và “Hai ảnh khớp theo đối chiếu khuôn mặt”; `manualPhysicalCameraAcceptance` hoàn tất `OK (1 test)`. Chỉ fixture `test-customer`/Nguyễn Minh An được sử dụng; không tác động KH A/B cloud. Backend emulator giữ evidence trong kho test riêng; không sao chép ảnh vào hồ sơ nghiệm thu hoặc ảnh chụp màn hình.
+
+Kết quả này xác nhận camera vật lý đến bước gửi và pending review. Đối chiếu là hai ảnh tĩnh; không có oval preview, bắt xoay đầu hoặc kiểm tra liveness. M3 hiện hành loại liveness/OCR/xác minh dân cư thật. Camera dùng ứng dụng chụp mặc định Android. Hủy camera và xử lý permission deny/grant đã kiểm trong lượt trước; ảnh lớn hơn2MiB đã qua nhánh chuẩn hóa và được nộp thành công. Ca NV duyệt riêng trên emulator đã có ở phần KYC phía trên; ảnh camera thực của lượt này chưa qua NV duyệt. TOTP bằng authenticator riêng KH A đã đạt 27/11; việc dùng TOTP/proof trong giao dịch Android đầu cuối vẫn phụ thuộc M4a. Không commit/push/deploy.
+## Liveness cho selfie eKYC demo, 29/11/2026
+
+App debug đã build và mở được trang eKYC có nút **Chụp chân dung có hướng dẫn** trên Samsung Galaxy A53 Android 13. Backend kiểm riêng trên Firebase Emulator. Năm ca KYC đạt, gồm vòng đời hồ sơ, quyền xem và duyệt, proof hiện hành và ca kiểm phiên liveness bằng fixture. Ca liveness kiểm thiếu phiên, phiên bị thay, sai người thực hiện, hết hạn, dùng lại và hồ sơ nộp vào hàng chờ nhân viên. Ca kiểm phiên thay phần nhận diện góc bằng fixture. Mô hình thật xử lý được hai ảnh mẫu trên Windows và từ chối hai bộ mẫu khung trùng hoặc thiếu mặt.
+
+Trên Samsung, người dùng hoàn tất thử thách quay đầu và nộp hồ sơ. Backend xác nhận hồ sơ version 1 ở trạng thái `PENDING_REVIEW`, `MATCH`, với thuật toán `head-pose-demo-v2`. Người dùng mở hàng chờ bằng phiên nhân viên thử, xem ảnh và duyệt chính hồ sơ vừa nộp. Backend đọc lại `APPROVED`, version 2 và `MATCH`. Ca camera thật đến duyệt đạt trong môi trường test. Các ca giao dịch dùng selfie và TOTP được ghi riêng.
+
+
+## Quỹ tiền mô phỏng cho buổi trình bày — 30/11/2026
+
+Sau khi chủ đồ án duyệt phương án, đã kiểm đúng Firebase cloud demo và hai danh tính khách hàng báo cáo. Cả hai checking bắt đầu0đ; người gửi đã kích hoạt Smart OTP và cả hai hồ sơ KYC được duyệt. Không dùng tiền thật.
+
+Đã khởi tạo quỹ cash200.000.000đ bằng một transaction gồm hai account hệ thống, một giao dịch opening, hai entry đối ứng và audit. Entry vốn mô phỏng -200.000.000đ, entry quỹ +200.000.000đ, tổng0. Dry-run trước ghi đạt. Chạy lại cùng ID trả ALREADY_INITIALIZED với0lần ghi; quỹ vẫn200.000.000đ. Không sửa account hoặc số dư khách hàng khi khởi tạo; không cấp quỹ lãi ngoài phạm vi duyệt.
+
+Trên MoneBank_API37 đã vào đúng checking người gửi, nhập100.000.000đ và review phí0đ qua luồng nạp trong app. Dự thảo đang chờ xác minh ảnh và PIN trong app, chưa được coi là nạp thành công. Chưa thực hiện ba khoản chuyển100.000đ,10.000.000đ,11.000.000đ hoặc kết luận ca âm/replay trên danh tính báo cáo. Các số dư78.900.000đ/21.100.000đ là dự kiến, không phải kết quả đã quan sát. Tiếp tục chỉ sau khi chủ tài khoản hoàn tất xác thực trên app; tra lại cùng operation trước mọi retry. Không thu thập hoặc ghi mã xác thực vào biên bản.
+
+
+## Giao diện xác nhận theo bước và phím tắt trang chủ — 30/11/2026
+
+Luồng chuyển tiền giữ màn nhập thông tin và hộp kiểm tra giao dịch trước khi sang xác thực. Màn xác thực chỉ hiện bước khuôn mặt khi server yêu cầu proof; sau khi server đối chiếu thành công mới hiện ô PIN Smart OTP (hoặc mã TOTP theo chế độ tài khoản). Camera trước tự chọn ảnh khi có đúng một mặt nằm trong khung, nhìn thẳng và ổn định; tự gửi đối chiếu, không cần nút gửi ảnh. Có hủy, quét lại và thời gian chờ. Nhận diện mặt phía app chỉ chọn khung ảnh, không thay thế đối chiếu danh tính trên server hoặc bổ sung bảo đảm liveness. Không thay đổi KYC, chính sách yêu cầu proof, xác thực, ghi sổ hoặc idempotency. PIN bị xóa khi gửi và khi rời màn. Đã bỏ phần xem ảnh tĩnh và nút gửi proof cũ không còn dùng.
+
+Ba phím tắt Chuyển tiền, Chi nhánh, Trợ lý trên trang chủ dùng cùng nền trắng, viền xanh dương, chữ và biểu tượng xanh dương.
+
+Kiểm source: assembleDebug, assembleDebugAndroidTest và lintDebug đạt; lint 0 lỗi, 38 cảnh báo. Fixture Android đã cập nhật thao tác gửi proof tự động và biên dịch thành công; chưa chạy lại instrumentation trong lượt chỉnh UI này. Chưa cài bản mới lên phiên demo, chưa chạy giao dịch cloud, chưa nghiệm thu tự chụp/đối chiếu trên Samsung, permission/cancel/rotation hoặc khả năng tiếp cận của luồng mới. Công việc nạp/chuyển tiền demo tiếp tục tạm dừng theo yêu cầu người dùng; không ghi nhận thêm thành công hay thay số dư. Không commit/push/deploy.
+
+
+### Kiểm camera giao dịch trên Samsung — đang chẩn đoán, 30/11/2026
+
+Samsung Galaxy A53 đã kết nối USB, cài bản UI mới trỏ backend local qua ADB reverse. Người dùng đăng nhập đúng KH A; checking đuôi 4144 hiển thị 0đ. Đối soát chỉ đọc cloud: KH A/B checking đều 0đ, quỹ cash 200.000.000đ. Dự thảo nạp cũ quá hạn và chưa ghi tiền. Đã tạo dự thảo nạp 100.000.000đ qua app, mở review và camera trước tự quét. Người dùng báo thông báo xác minh ảnh thất bại lặp lại; chưa nghiệm thu đối chiếu thành công, chưa nhập PIN hoặc xác nhận tiền. Dự thảo mới sau đó cũng quá hạn 5 phút; không suy ngược rằng mọi lần lỗi trước đều do hết hạn.
+
+Kiểm chỉ đọc xác nhận hồ sơ và case đều APPROVED version 4, ảnh đã duyệt có trên ổ đĩa và mô hình hiện hành nhận được đúng một mặt trong selfie đã duyệt. Không hiển thị/sao chép ảnh, không sửa hồ sơ hoặc factor. Người dùng xác nhận ảnh KYC là khuôn mặt của mình. Nguyên nhân của lần đối chiếu đầu chưa được xác định.
+
+Đã sửa UI để phân biệt lỗi KYC/mạng/hết hạn, giữ thông báo lỗi khi màn render và chặn mở camera/confirm cho dự thảo quá hạn. Dùng lại thông báo KYC hiện có. Build app/test và lint đạt; chưa chạy lại instrumentation trong lượt sửa này. Không hạ ngưỡng so khớp, không reset Smart OTP và không ghi tiền. Luồng chuyển thiết bị Smart OTP còn chưa hỗ trợ; khóa của KH A trên máy ảo không được coi là có trên Samsung.
+
+
+### Xác định nguyên nhân từ chối khuôn mặt trên KH A — 30/11/2026
+
+Kiểm chỉ đọc trên đúng profile cloud KH A và selfie của case APPROVED version 4: ảnh selfie đang dùng trùng tuyệt đối từng pixel với tệp kiểm thử công khai david2.jpg sau chuẩn hóa JPEG chất lượng 90 theo hàm lưu evidence. Không chỉ dựa trên điểm nhận diện hay phỏng đoán danh tính. Không hiển thị hoặc sao chép ảnh KYC. Người dùng xác nhận đang quét mặt mình. Vì vậy nguồn ảnh đã duyệt của tài khoản cloud hiện không phù hợp cho lượt nghiệm thu khuôn mặt thật này; việc nhận được một mặt trong ảnh gốc không chứng minh ảnh gốc là ảnh người dùng.
+
+Kết quả này giải thích lỗi FACE_MISMATCH liên tục; không quy lỗi cho cách quét của người dùng và không coi lỗi UI hết hạn là nguyên nhân duy nhất của các lần trước. Chưa có proof đạt hoặc xác nhận nạp tiền. Không đổi ảnh evidence tại chỗ, không sửa KYC/status/version cloud, không nới MATCH_THRESHOLD, không reset Smart OTP.
+
+Luồng hiện hành chặn nộp lại khi hồ sơ APPROVED, chưa có nghiệp vụ cập nhật/tái xác minh KYC đã duyệt. Để dùng khuôn mặt thật với chính KH A cần bổ sung quy trình cập nhật KYC có case/version mới, ảnh thật do người dùng chụp, nhân viên xem và duyệt, audit và vô hiệu proof theo version; bảo toàn lịch sử hồ sơ cũ, số dư và Smart OTP. Đây là phần cần thống nhất phạm vi trước khi tác động dữ liệu cloud. Có thể kiểm camera trên fixture cô lập trong khi chờ, nhưng kết quả đó không thay nghiệm thu KH A cloud.
+
+
+### Cập nhật KYC đã duyệt theo yêu cầu khách hàng — 30/11/2026
+
+Đã được người dùng đồng ý bổ sung sau khi xác định selfie KYC cloud KH A trùng tệp mẫu kiểm thử. Endpoint POST /api/v1/kyc/renew chỉ nhận khách hàng hiện tại với phiên đăng nhập gần đây, version và requestId cùng lý do. Server tạo case NOT_SUBMITTED phiên bản mới trong cùng transaction với users/clientProfiles và audit KYC_RENEW. Lưu previousCaseId, giữ nguyên case/evidence đã duyệt trước; lúc nộp ảnh tiếp tục tạo case PENDING_REVIEW có liên kết hồ sơ trước. Nhân viên phải xem và duyệt ảnh theo luồng hiện có. Không ghi đè ảnh KYC, không sửa trực tiếp APPROVED hay số dư.
+
+KYC không còn APPROVED trong thời gian cập nhật nên engine chặn giao dịch tiền; version mới vô hiệu proof cũ. Không thay trạng thái/số dư/reserved tài khoản, ledger/history hoặc factor Smart OTP. RequestId lặp trả case hiện tại, kể cả khi đã nộp hồ sơ, không quay về draft cũ; cùng key khác payload hoặc version cũ bị từ chối. Hai yêu cầu đồng thời chỉ một lần tăng version. Lỗi audit rollback toàn bộ.
+
+Android thêm nút Cập nhật hồ sơ KYC ở hồ sơ CUSTOMER đã APPROVED và hộp xác nhận giải thích giao dịch tiền tạm dừng đến khi được duyệt lại. Có hướng dẫn đăng nhập lại khi phiên không đủ mới. Giữ requestId khi retry trong ViewModel và xóa khi đổi phiên. Nhãn lỗi giao dịch phân biệt khuôn mặt vừa quét với ảnh KYC của tài khoản.
+
+Kiểm tự động: ba ca mới đạt; hồi quy backend/test_kyc.py và test_transactions.py source cuối 40/40 đạt trong 25,64 giây trên Firebase Emulator demo-monebank-test, gồm đối chiếu ảnh thật bằng mô hình trên fixture công khai. Sau duyệt hồ sơ mới fixture, ảnh cũ bị từ chối và ảnh mới được cấp proof. Case/evidence cũ, số dư fixture và factor giữ nguyên. Fixture rollback/concurrency/permission/version/recent-login/replay đạt. Build app/test và lint source cuối đạt. Chưa chạy lại Android instrumentation cho nút cập nhật; chưa ghi nhận cập nhật/nộp/duyệt hồ sơ mới trên Samsung hoặc cloud. Không coi emulator là nghiệm thu máy thật. Nghiệm thu M4 và chuyển thiết bị Smart OTP vẫn còn chờ; không commit/push/deploy.
+
+
+Bản mới đã cài đè thành công lên Samsung Galaxy A53, giữ dữ liệu app. Backend demo local dùng khóa cũ và đã có route /api/v1/kyc/renew trong OpenAPI. Đã mở Hồ sơ → Xác minh danh tính và xác nhận nút Cập nhật hồ sơ KYC hiển thị trên chính KH A; trạng thái vẫn Đã xác minh danh tính. Chưa bấm mở case mới, chưa thay KYC cloud hoặc nộp/duyệt ảnh. Cần người dùng đăng nhập lại trước thao tác cập nhật, chụp/nộp ảnh và nghiệm thu thực tế. Runtime Firebase Emulator kiểm cô lập đã dừng; backend demo giữ để người dùng tiếp tục.
+
+
+### Nối quét chân dung có hướng dẫn vào bản cloud demo — 30/11/2026
+
+Người dùng phản ánh cập nhật KYC chỉ hiện chụp ảnh tĩnh. Xác định nguyên nhân: kyc_liveness_required trước đó chỉ cho phép MONEBANK_MODE=emulator, nên cloud demo không trả livenessRequired. Đã mở opt-in KYC_LIVENESS_REQUIRED=true cho hai mode cloud/emulator (mode lạ và flag tắt vẫn không bật). Runner smart-demo local dùng bộ thư viện liveness đã có ngoài repo, bật flag và tải/kiểm mô hình trước khi phục vụ; lỗi mô hình dừng khởi động, không tự rơi về ảnh tĩnh. Không tải thêm gói hoặc đổi APK.
+
+Kiểm KYC emulator source cuối 14/14 đạt trong 8,81 giây, gồm cấu hình cloud opt-in và cập nhật KYC có challenge đúng version, từ chối gửi ảnh tĩnh, consume challenge một lần và nhân viên duyệt. Phần pose trong ca API dùng fixture; mô hình pose thật được tải riêng thành công, chưa coi là nghiệm thu camera thật. Giữ baseline 40 ca KYC/transaction đã ghi trước; không cộng trùng. Backend local đã khởi động lại, health ok. Samsung tải lại KYC: trạng thái Chưa gửi hồ sơ xác minh, đã hiện Chụp chân dung có hướng dẫn và ẩn chọn selfie tĩnh. Chưa bấm chụp/nộp/duyệt thay người dùng. Người dùng tiếp tục quay mặt theo hướng được chọn, không bắt buộc cùng hai hướng cố định. Không đổi số dư, factor hoặc nới điều kiện proof/đối chiếu; chưa commit/push/deploy.
+
+
+### KYC cập nhật KH A: máy thật đã nộp, chờ nhân viên duyệt — 30/11/2026
+
+Người dùng hoàn tất quét có hướng dẫn trên Samsung và báo Hai ảnh khớp. Đọc UI xác nhận Đang chờ xét duyệt. Đối chiếu chỉ đọc Firebase cloud: profile/case PENDING_REVIEW version 6, MATCH và livenessAlgorithm=head-pose-demo-v2; case có previousCaseId và hồ sơ APPROVED trước còn nguyên. Smart OTP vẫn SMART_OTP/confirmed=true. Checking KH A/B đều 0đ, quỹ cash 200.000.000đ. Không hiển thị hoặc sao chép ảnh, không duyệt bằng công cụ, không nhập/ghi PIN hay OTP. Đạt bước camera thật đến nộp hồ sơ cập nhật trên danh tính cloud báo cáo; chưa đạt nhân viên duyệt hồ sơ mới hoặc proof giao dịch thành công. Tiếp theo chủ tài khoản dùng phiên nhân viên xem ảnh và duyệt, rồi kiểm lại bằng KH A. Khóa Smart OTP trên Samsung vẫn là việc riêng cần giải quyết đúng luồng, không coi trạng thái confirmed trên server là chứng minh có khóa trên máy này.
+
+
+### Hồ sơ cập nhật KH A đã được nhân viên duyệt — 30/11/2026
+
+Người dùng báo đã duyệt bằng phiên nhân viên. Đối chiếu chỉ đọc cloud xác nhận users và case mới đều APPROVED version 7, MATCH, livenessAlgorithm=head-pose-demo-v2. Đạt luồng cập nhật KYC của chính KH A trên Samsung từ quét có hướng dẫn đến nộp và nhân viên duyệt. Factor vẫn SMART_OTP/confirmed=true; checking A/B đều 0đ và quỹ cash 200.000.000đ. Không có lần nạp/chuyển được xác nhận trong lượt này. Bước tiếp: đăng nhập lại KH A, thử proof giao dịch với ảnh KYC mới. Chưa coi proof giao dịch, PIN trên Samsung hoặc các ca demo tiền là đạt; khóa Smart OTP được kích hoạt trên máy ảo, không tự xuất/chuyển hoặc reset factor sang Samsung.
+
+
+### Selfie giao dịch KH A trên Samsung đạt, còn chuyển thiết bị Smart OTP — 30/11/2026
+
+Sau khi đăng nhập lại KH A, đã tạo dự thảo nạp 100.000.000đ trong app và mở bước camera tự quét. UI chuyển sang bước nhập PIN. Người dùng nhập PIN trên máy rồi báo Hãy dùng điện thoại đã kích hoạt Smart OTP. Đối chiếu chỉ đọc server: operation AWAITING_AUTH, có đúng một biometricProof theo KYC version 7, còn hạn tại lúc kiểm và chưa consumed; chưa có transaction tiền tương ứng. Checking A/B vẫn 0đ, quỹ 200.000.000đ. Đạt proof selfie thật trên Samsung với KYC cloud mới; chưa đạt xác nhận nạp hoặc chuyển tiền. Thông báo thiếu khóa là chặn phía app trước xác thực PIN, không kết luận PIN sai. Không đọc/lưu PIN.
+
+Không sao chép khóa Keystore hoặc reset factor bằng công cụ. Để xác nhận bằng Samsung cần luồng chuyển/kích hoạt lại thiết bị Smart OTP có xác minh chủ tài khoản, khóa mới và thu hồi khóa cũ nguyên tử; hiện chưa triển khai. Việc đổi thiết bị cần thống nhất vì làm thay thiết bị đã kích hoạt của KH A. Không đổi số dư/KYC hoặc nới proof để vượt chặn.
+
+
+### Chuyển thiết bị Smart OTP sang Samsung — triển khai và kiểm cô lập, 30/11/2026
+
+Người dùng đã đồng ý chuyển thiết bị cho KH A. Bổ sung hai API /api/v1/security/smart-otp/replace và /replace/{id}/verify. Bắt đầu cần CUSTOMER/ACTIVE, đăng nhập trong 5 phút, KYC APPROVED có case/version, PIN hiện tại và requestId. PIN sai giữ khóa cũ và tăng attempts/khóa tạm theo policy. Pending chứa khóa mới mã hóa, ràng buộc enrollment cũ và KYC case/version, hạn 5 phút; không đổi khóa đang hoạt động. Retry cùng requestId trả cùng phiên còn hạn; phiên bị thay không được khôi phục bằng request cũ.
+
+Kích hoạt cần HMAC bằng khóa mới cho đúng replacementId và selfie đối chiếu với ảnh KYC đang duyệt. Đọc lại factor/profile trong transaction trước thay khóa và ghi audit; thay KYC giữa lúc đối chiếu, hết hạn, phiên bị thay hoặc lỗi audit không được chốt. Sau thành công chỉ enrollment/khóa mới có hiệu lực, PIN hash/salt giữ nguyên. Gửi lại cùng kết quả không thay khóa hoặc ghi audit lần hai. Không tạo giao dịch tiền, không sửa balance/reserved/KYC/history hoặc reset factor bằng công cụ.
+
+Android dùng alias Keystore riêng cho khóa chờ, chỉ đổi con trỏ khóa active sau server thành công. Lưu riêng metadata id không có PIN/secret, tự khôi phục sau mất phản hồi nếu id server active trùng khóa chờ trên máy. Trạng thái server trả enrollmentId không bí mật để chặn dùng khóa sai thiết bị trước khi gửi xác nhận tiền. Hồ sơ hiện nút chuyển/tiếp tục trên máy thiếu khóa active; người dùng tự nhập PIN trong dialog không lưu trạng thái và camera tự chụp, sau đó app gửi HMAC + ảnh. Camera dùng chung phần tự chọn khung ảnh với bước proof giao dịch; identity matching ở server, không mô tả như dịch vụ định danh/liveness thương mại.
+
+Kiểm cuối trên Firebase Emulator demo-monebank-test: KYC/Smart OTP/transaction 53/53 đạt trong 25,98 giây, gồm 7 ca chuyển thiết bị mới: success/replay/thu hồi khóa cũ, PIN sai/lock, role/recent-login/KYC, thiếu ảnh/mismatch/sai khóa, expiry/superseded, KYC đổi giữa đối chiếu, audit rollback/concurrent retry. Lượt trước 51 đạt/2 lỗi fixture vì status thêm enrollmentId; đã cập nhật kỳ vọng chính xác, không bỏ assert. Android API37 ca Keystore UID ngẫu nhiên đạt 1/1 trong 0,378 giây: staging giữ active cũ, đổi active, ký bằng key mới và recovery metadata. Ca này không đăng nhập cloud/không thay khóa KH A. Build app/test và lint đạt, 0 lỗi/42 cảnh báo; diff check đạt. Chưa nghiệm thu toàn bộ UI chuyển thiết bị hoặc proof camera sau refactor trên Samsung; còn thao tác PIN/selfie thực tế của chủ tài khoản. Chưa ghi nhận KH A đã chuyển máy hay nạp/chuyển tiền thành công. Không commit/push/deploy.
+
+
+Bản có luồng chuyển thiết bị đã cài đè thành công lên Samsung; backend demo local đã tải lại với khóa mã hóa hiện có, OpenAPI có endpoint replacement. Đã mở Hồ sơ KH A và đọc được thông báo Smart OTP đang ở thiết bị khác cùng nút Chuyển Smart OTP sang máy này. Chưa gọi API mở/chốt chuyển thiết bị trên cloud thay người dùng, chưa nhập hoặc đọc PIN, chưa cấp tiền. Người dùng cần đăng nhập lại trong cửa sổ 5 phút rồi tự nhập PIN/quét mặt. Firebase Emulator kiểm cô lập đã dừng; backend demo giữ phục vụ lượt nghiệm thu. APK và log kiểm giữ lại, chỉ dọn tệp build trung gian có thể tạo lại.
+
+
+### Smart OTP trên Samsung đã kích hoạt thực tế — 30/11/2026
+
+Người dùng báo Smart OTP đã kích hoạt sau khi tự thực hiện luồng chuyển thiết bị. UI Samsung xác nhận Smart OTP đã kích hoạt. Đọc cloud: factor SMART_OTP confirmed=true, enrollment mới khác previousEnrollmentVersion, có audit SMART_OTP_DEVICE_REPLACED tương ứng, không còn smartReplacement. replacementKycVersion=7 khớp KYC APPROVED version 7. Đây là chuyển khóa qua API/app đã xác minh PIN, HMAC khóa mới và ảnh; không reset factor bằng công cụ hoặc xuất khóa cũ. Đối soát lúc kiểm: A/B checking đều 0đ, quỹ cash 200.000.000đ.
+
+Đã chuẩn bị dự thảo nạp 100.000.000đ mới qua app, review phí 0đ và mở bước camera. Chủ tài khoản tự quét/nhập PIN/xác nhận. Chưa ghi nhận nạp thành công hoặc replay ở thời điểm ghi; cần đối soát trạng thái cùng operation trước retry, không tạo lại quỹ hoặc cấp số dư trực tiếp. Không ghi PIN/OTP vào biên bản; chưa commit/push/deploy.
+
+
+### Nạp và hai khoản chuyển đầu đã đối soát trên danh tính báo cáo — 30/11/2026
+
+Trên Samsung Galaxy A53, chủ tài khoản tự xác minh khuôn mặt/PIN và báo thành công. Cloud xác nhận nạp 100.000.000đ từ quỹ hữu hạn: SUCCEEDED, phí 0đ, hai entry tổng có dấu 0, history của A chỉ chứa account của A. Sau nạp A 100.000.000đ, B 0đ, quỹ 100.000.000đ.
+
+Tiếp theo A → B 100.000đ và đúng 10.000.000đ đều SUCCEEDED, requiresBiometric=false, dùng PIN trên Samsung. Mỗi giao dịch có đúng hai entry cân bằng và hai history view, mỗi người chỉ thấy entry tài khoản của mình. Sau hai khoản: A 89.900.000đ, B 10.100.000đ, quỹ 100.000.000đ. Tổng ba tài khoản giữ 200.000.000đ. Đã gọi lại confirm ở lớp dịch vụ cho từng operation chỉ sau khi đọc SUCCEEDED; operation, transaction, entries, history, factor và các số dư không đổi. Đây là kiểm idempotent ở lớp dịch vụ trên dữ liệu cloud, không mô tả thành gửi lại HTTP/Android bằng PIN/OTP thật. Không thu thập mã xác thực; evidence metadata lưu local.
+
+Dự thảo A → B 11.000.000đ đang chờ. Người dùng hướng camera ra chỗ không có mặt; sau hủy/hết thời gian chờ, UI không có ô PIN/nút confirm, chưa cấp proof. Kiểm dịch vụ bằng challenge mới và giá trị giả không thể xác thực, không có proof, trả 403 BIOMETRIC_PROOF_REQUIRED trước bước kiểm mã. Số dư, history, state và counter/attempts factor không đổi; chỉ tạo dữ liệu challenge xác thực phục vụ kiểm. Chưa coi là ca HTTP thiếu proof có mã xác thực hợp lệ. Đã mở quét lại cùng lệnh để người dùng kiểm PIN sai một lần sau khi có selfie. Chưa xác nhận ca PIN sai hoặc khoản 11 triệu thành công ở thời điểm ghi. Không tạo thêm quỹ, không sửa số dư trực tiếp, không ghi PIN/OTP hoặc dùng tiền thật.
+
+
+### Ca PIN sai của khoản 11 triệu — 30/11/2026
+
+Người dùng tự nhập PIN sai đúng một lần trên Samsung sau selfie đã khớp, app báo PIN hoặc thông tin xác thực không hợp lệ. Đọc server cùng operation: AWAITING_AUTH, attempts=1, reason=SMART_OTP_INVALID; factor failedAttempts=1 và không bị khóa. Có một proof, chưa consumed và còn hạn tại lúc kiểm. Không transaction hoặc history của khoản 11 triệu. A 89.900.000đ, B 10.100.000đ, quỹ 100.000.000đ. Đạt ca PIN sai không ghi tiền/không consume proof. Đã hướng dẫn chủ tài khoản dùng PIN đúng ngay trên cùng lệnh còn hạn (khoảng 59 giây lúc đối soát), không tạo mới. Chưa ghi nhận khoản 11 triệu thành công tại thời điểm ghi. Không thu thập PIN/OTP.
+
+
+### Chốt ba khoản chuyển và số dư giữ lại cho buổi trình bày — 30/11/2026
+
+Người dùng tự nhập PIN đúng trên cùng dự thảo 11.000.000đ sau ca PIN sai và báo giao dịch thành công. Đối soát cloud xác nhận SUCCEEDED, requiresBiometric=true, proof đã consumed. Hai entry cân bằng, phí 0đ; history của A/B đều có giao dịch và mỗi view chỉ có entry account của người đó. Gọi lại confirm nhánh trạng thái cuối cùng ID ở lớp dịch vụ không đổi operation/transaction/entries/history/factor/số dư. Đây không phải ca phát lại HTTP/Android với mã xác thực thật. Các ca thiếu proof và PIN sai trước đó đã được ghi riêng, không làm trừ tiền.
+
+Số dư thực tế cuối khớp kịch bản đã duyệt: quỹ cash mô phỏng 100.000.000đ; KH A 78.900.000đ; KH B 21.100.000đ. Tổng ba số dư 200.000.000đ. KH A đã nạp đúng 100.000.000đ qua app và chuyển 100.000đ + 10.000.000đ + 11.000.000đ; hai khoản đầu không cần selfie, khoản cuối dùng selfie + PIN trên Samsung Galaxy A53. Giữ các số dư này cho demo trên lớp, không thực hiện giao dịch sản phẩm khác bằng A/B chỉ để kiểm hồi quy. Không cấp thêm quỹ, không sửa số dư trực tiếp, không dùng tiền thật hoặc thu thập PIN/OTP.
+
+Kịch bản nạp/chuyển trên danh tính báo cáo đã hoàn tất phạm vi nêu trên. Phần sản phẩm đã có baseline code/emulator cho công thức lãi, lịch vay, policy snapshot và quỹ; còn hồi quy bằng Smart OTP mới cho rút tiền và mở/tất toán tiết kiệm trên fixture cô lập, cùng xoay/thoát-mở lại lúc chờ của UI xác thực mới trên API37 và hồi quy API33 phù hợp. Chưa gộp các kết quả đó thành nghiệm thu đã đạt. Không tự đánh dấu các mục thiết bị thật/khả năng tiếp cận khác hoàn tất. Biên bản đã cập nhật; chưa commit/push/deploy.
+
+
+### Chốt hồi quy tiết kiệm, rút tiền và giao diện Smart OTP — 30/11/2026
+
+Theo yêu cầu kiểm vừa đủ phạm vi môn học, dùng Firebase Emulator demo-monebank-test riêng (Auth 9099/Firestore 8080/backend local 8016), không dùng tài khoản hoặc số dư cloud báo cáo. KYC fixture ảnh công khai được nộp và nhân viên duyệt qua API; quỹ cash/interest và checking có opening ledger hữu hạn, không reset balance để chạy lại. Samsung không kết nối trong lượt này.
+
+Kết quả source cuối:
+- MoneBank_API37: ca sản phẩm 1/1 trong 35,199 giây. Nạp 200.000đ → mở saving 500.000đ → tất toán toàn bộ → rút 100.000đ bằng Smart OTP mới; SDK contract/history/lịch vay và recreation trước xác nhận rút đạt.
+- API37 phục hồi: lượt chuẩn bị 1/1 trong 11,244 giây, force-stop app, lượt mở lại 1/1 trong 12,92 giây. Giữ đúng operation, số dư chưa đổi khi chỉ hiện mã; PIN/OTP không khôi phục từ dữ liệu bền. Tạo mã mới rồi người dùng/test bấm gửi mới chốt một lần. HTTP confirm cùng ID sau thành công không ghi tiền lặp.
+- API37 xoay và hết hạn: 1/1 trong 23,177 giây. Xoay landscape/portrait giữ operation và xóa mã/PIN; mã hết hạn không gửi/không trừ tiền. Ca thời gian UI dùng TTL trả về rút ngắn 4 giây trong ApiClient fixture, không sửa clock server. Mã mới chỉ được confirm sau bấm gửi.
+- Pixel_7/API33: ca sản phẩm đại diện 1/1 trong 56,326 giây. Dùng saving khác và giữ checking/quỹ hiện hành. Khóa fixture chuyển qua luồng PIN + HMAC khóa mới + ảnh đối chiếu thật bằng model; ảnh đầu vào do instrumentation nạp từ tệp công khai, không coi là camera người thật.
+- Contract challenge/PIN sai/expiry/replay/lock: 1/1 trong 4,13 giây với UID ngẫu nhiên riêng. API nay trả expiresAt đúng giá trị lưu trên server, tối đa 90 giây và không vượt operation. Không chạy lại suite backend rộng hoặc gọi provider/AI.
+- Build app/test và lint cuối đạt; diff check đạt. Các lượt lỗi trước (matcher tiêu đề/nút trùng, response thiếu expiresAt, cleanup test đăng xuất xóa recovery và helper điều hướng khỏi màn khôi phục) giữ log riêng, không tính PASS. Matcher/helper đã sửa đúng phạm vi, server bổ sung trường hạn dùng, không nới kiểm tiền/KYC/proof.
+
+Đối soát fixture cuối: 10 giao dịch sản phẩm thành công, ledger khớp từng số dư, tổng tài khoản khách hàng + quỹ + vốn đối ứng bằng 0. Checking 1.170.000đ, cash fund 49.830.000đ, interest fund 5.000.000đ, hai savings CLOSED và số dư 0. History chỉ chứa entry thuộc owner. Không có nạp quỹ lặp hoặc sửa số dư trực tiếp. Công thức lãi, lịch vay, policy snapshot giữ baseline đã kiểm trước; không mở thêm trả nợ trước hạn hoặc rút saving một phần.
+
+Đọc lại cloud demo xác nhận A 78.900.000đ, B 21.100.000đ, quỹ 100.000.000đ vẫn nguyên. Phạm vi code và kiểm emulator của sản phẩm/luồng xác thực chung đã đạt như trên. Giao diện mới nhập PIN → hiện 6 số OTP → người dùng bấm gửi chưa cài/nghiệm thu trên Samsung; để cuối khi người dùng sẵn sàng. Không ghi PIN/OTP thật vào log/biên bản, không lấy kết quả cũ thay nghiệm thu UI mới. Chưa commit/push/deploy.
+
+
+### Nghiệm thu màn hiện mã và gửi Smart OTP trên Samsung — 30/11/2026
+
+Samsung Galaxy A53 SM-A536E đã cài bản mới. Chạy duy nhất ca manualPhysicalSmartOtpScreenAcceptance bằng FirebaseApp/UID test-customer riêng trên Firebase Emulator, backend 8016; không dùng khóa/PIN hoặc số dư KH A/B cloud. Bộ kiểm chuẩn bị PIN fixture và tạo mã qua UI, xác nhận checking chưa đổi khi 6 số đang hiện. Chủ đồ án trực tiếp nhìn màn hình và bấm Gửi Smart OTP và xác nhận, sau đó báo thành công. Không tự bấm gửi trong test, không thu thập hoặc ghi lại dãy mã.
+
+Ca thủ công đạt OK (1 test), 55,358 giây. Marker ghi nhận chờ người dùng gửi rồi mới SUCCEEDED. Đối soát fixture: đúng một giao dịch rút 1.000đ, hai entry cân bằng, history chỉ entry của owner, checking 999.000đ và quỹ cash 50.001.000đ. Mã trên model đã được xóa sau thành công. Đây là nghiệm thu bước UI mới trên thiết bị thật bằng fixture; không mô tả thành giao dịch bổ sung trên KH A/B hoặc toàn bộ hồi quy release.
+
+Đọc lại cloud xác nhận A 78.900.000đ, B 21.100.000đ, quỹ cash 100.000.000đ giữ nguyên. Đã đóng instrumentation, gỡ riêng test APK/marker/cổng fixture, dừng backend/Firebase Emulator phục vụ kiểm. App chính, khóa Smart OTP thật và cổng demo 8000 giữ nguyên. Mở lại app bình thường: đúng KH A, Trang chủ hiển thị 78.900.000đ. Biên bản không có PIN/OTP thật; không commit/push/deploy.
+
+Phạm vi tiền nội bộ, sản phẩm và giao diện xác nhận đã thống nhất hiện đã có kết quả code/emulator cùng các ca Samsung ghi riêng. Phần chờ nghiệm thu màn OTP mới trên Samsung được gỡ. Các công việc báo cáo cuối, kiểm tương thích/release và hồi quy luồng khác thuộc bước tổng hợp sau, không tự nhận hoàn tất trong lượt này.

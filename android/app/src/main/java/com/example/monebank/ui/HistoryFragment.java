@@ -25,12 +25,15 @@ public final class HistoryFragment extends Fragment {
     private boolean loading;
     private android.app.Dialog detailDialog;
     private String restoredAccount;
+    private int loadedPages;
+    private int pagesToRestore;
 
     @Override public void onSaveInstanceState(Bundle state) {
         if (binding != null) {
             state.putString("historyMonth", binding.editMonth.getText().toString());
             int index = binding.spinnerAccount.getSelectedItemPosition();
             state.putString("historyAccount", index >= 0 && index < accounts.size() ? accounts.get(index) : null);
+            state.putInt("historyPages", Math.max(loadedPages, pagesToRestore));
         }
         super.onSaveInstanceState(state);
     }
@@ -45,6 +48,7 @@ public final class HistoryFragment extends Fragment {
             int index = binding.spinnerAccount.getSelectedItemPosition();
             account = index > 0 && index < accounts.size() ? accounts.get(index) : null;
             cursor = null;
+            loadedPages = 0;
             binding.transactionList.removeAllViews();
         }
         loading = true;
@@ -55,7 +59,11 @@ public final class HistoryFragment extends Fragment {
             if (binding == null || ticket != request) return;
             loading = false;
             binding.btnLoad.setEnabled(true);
-            if (!task.isSuccessful()) { binding.tvContent.setText(R.string.bank_failed); return; }
+            if (!task.isSuccessful()) {
+                binding.tvContent.setText(R.string.bank_failed);
+                binding.btnMore.setEnabled(cursor != null);
+                return;
+            }
             org.json.JSONObject data = task.getResult();
             cursor = data.isNull("nextCursor") ? null : data.optString("nextCursor", null);
             org.json.JSONArray rows = data.optJSONArray("transactions");
@@ -63,11 +71,11 @@ public final class HistoryFragment extends Fragment {
                 org.json.JSONObject row = rows.optJSONObject(i);
                 if (row == null) continue;
                 com.example.monebank.adapter.TransactionAdapter.append(binding.transactionList,
-                        new com.example.monebank.model.TransactionRecord(row),
+                        new com.example.monebank.model.TransactionRecord(row), account,
                         () -> bank.loadTransaction(row.optString("id")).addOnSuccessListener(detail -> {
                     if (binding == null || ticket != request) return;
                     detailDialog = new com.google.android.material.dialog.MaterialAlertDialogBuilder(binding.getRoot().getContext())
-                            .setTitle(R.string.history_load)
+                            .setTitle(R.string.history_detail_title)
                             .setMessage(new com.example.monebank.model.TransactionRecord(detail).detail())
                             .setPositiveButton(android.R.string.ok, null).show();
                 }).addOnFailureListener(error -> {
@@ -76,6 +84,12 @@ public final class HistoryFragment extends Fragment {
             }
             binding.tvContent.setText(binding.transactionList.getChildCount() == 0 ? "Chưa có giao dịch trong tháng này." : "");
             binding.btnMore.setEnabled(cursor != null);
+            loadedPages++;
+            if (cursor != null && loadedPages < pagesToRestore) {
+                load(true);
+            } else {
+                pagesToRestore = 0;
+            }
         });
     }
 
@@ -99,7 +113,8 @@ public final class HistoryFragment extends Fragment {
             initial = java.time.YearMonth.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toString();
         binding.editMonth.setText(savedState == null ? initial : savedState.getString("historyMonth", initial));
         restoredAccount = savedState == null ? null : savedState.getString("historyAccount");
-        binding.btnLoad.setOnClickListener(v -> load(false));
+        pagesToRestore = savedState == null ? 0 : savedState.getInt("historyPages", 0);
+        binding.btnLoad.setOnClickListener(v -> { pagesToRestore = 0; load(false); });
         binding.btnMore.setEnabled(false);
         binding.btnMore.setOnClickListener(v -> { if (cursor != null) load(true); });
         SessionViewModel session = new ViewModelProvider(requireActivity()).get(SessionViewModel.class);

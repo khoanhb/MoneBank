@@ -8,9 +8,17 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:padding="@dimen/page_padding">
+
+        <TextView android:id="@+id/tvStep" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/Text.MoneBank.Section" android:accessibilityLiveRegion="polite" />
+        <TextView
+                android:id="@+id/tvVerifyAmount"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/Text.MoneBank.Amount" />
 
         <TextView
+                android:id="@+id/tvOtpHelp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/transfer_otp_help"
@@ -25,9 +33,17 @@
                 android:layout_marginTop="8dp"
                 android:accessibilityLiveRegion="polite" />
 
-        <ImageView android:id="@+id/selfiePreview" android:layout_width="match_parent" android:layout_height="180dp" android:contentDescription="@string/transfer_capture_photo" android:visibility="gone" android:scaleType="fitCenter" />
-        <com.google.android.material.button.MaterialButton android:id="@+id/btnSelfie" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/transfer_capture_photo" />
-        <com.google.android.material.button.MaterialButton android:id="@+id/btnProof" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/transfer_verify_photo" />
+        <TextView
+                android:id="@+id/tvVnpayProgress"
+                style="@style/Text.MoneBank.Badge"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginVertical="@dimen/space_12"
+                android:text="@string/vnpay_pending_progress"
+                android:visibility="gone"
+                android:accessibilityLiveRegion="polite" />
+
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnSelfie" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/verify_scan_retry" />
         <EditText
                 android:id="@+id/editOtp"
                 android:layout_width="match_parent"
@@ -48,6 +64,31 @@
                 android:text="@string/transfer_confirm"
                 android:layout_marginTop="8dp" />
 
+        <LinearLayout
+                android:id="@+id/smartOtpPanel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="@dimen/space_16"
+                android:visibility="gone">
+            <TextView android:id="@+id/tvSmartOtpCode" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:fontFamily="monospace" android:textSize="32sp" android:gravity="center"
+                    android:paddingVertical="@dimen/space_16" android:saveEnabled="false"
+                    android:textIsSelectable="false" android:importantForAutofill="no" />
+            <TextView android:id="@+id/tvSmartOtpExpiry" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textAppearance="@style/Text.MoneBank.Body" />
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSendSmartOtp"
+                style="@style/Widget.MoneBank.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/smart_otp_send"
+                android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnSmartOtpBack"
+                    style="@style/Widget.MoneBank.Outlined" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/smart_otp_enter_pin_again" />
+        </LinearLayout>
+
         <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPoll"
                 style="@style/Widget.MoneBank.Outlined"
@@ -57,7 +98,13 @@
                 android:text="@string/transfer_poll"
                 android:layout_marginTop="8dp" />
 
-        <Button android:id="@+id/btnVnpayCheckout" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/vnpay_checkout" />
+        <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnVnpayCheckout"
+                style="@style/Widget.MoneBank.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_8"
+                android:text="@string/vnpay_checkout" />
         <TextView
                 android:id="@+id/tvResult"
                 android:layout_width="match_parent"

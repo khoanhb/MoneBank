@@ -62,6 +62,480 @@ import java.util.function.BooleanSupplier;
 
 @RunWith(AndroidJUnit4.class)
 public class BankingFlowTest {
+    @Test
+    public void smartOtpReplacementKeepsStagedKeysAndRecoversCommittedDevice() throws Exception {
+        String uid = "keystore-fixture-" + UUID.randomUUID();
+        String oldId = UUID.randomUUID().toString().replace("-", "");
+        String newId = UUID.randomUUID().toString().replace("-", "");
+        String oldSecret = UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", "");
+        String newSecret = UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", "");
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences metadata = context.getSharedPreferences("smart-device-keys", Context.MODE_PRIVATE);
+        java.security.KeyStore keys = java.security.KeyStore.getInstance("AndroidKeyStore"); keys.load(null);
+        try {
+            com.example.monebank.repository.BankRepository.storePendingSmartOtpKey(uid, oldId, oldSecret);
+            com.example.monebank.repository.BankRepository.activatePendingSmartOtpKey(uid, oldId);
+            List<String> oldCodes = new ArrayList<>(), newCodes = new ArrayList<>();
+            for (int i = 0; i < 4; i++) oldCodes.add(com.example.monebank.repository.BankRepository.smartOtp(uid, "fixture:" + i));
+            com.example.monebank.repository.BankRepository.storePendingSmartOtpKey(uid, newId, newSecret);
+            com.example.monebank.repository.BankRepository.saveSmartOtpMove(uid, newId);
+            assertTrue(com.example.monebank.repository.BankRepository.hasSmartOtpKey(uid, oldId));
+            assertFalse(com.example.monebank.repository.BankRepository.hasSmartOtpKey(uid, newId));
+            for (int i = 0; i < 4; i++) {
+                assertEquals(oldCodes.get(i), com.example.monebank.repository.BankRepository.smartOtp(uid, "fixture:" + i));
+                newCodes.add(com.example.monebank.repository.BankRepository.pendingSmartOtp(uid, newId, "fixture:" + i));
+            }
+            assertFalse(oldCodes.equals(newCodes));
+            com.example.monebank.repository.BankRepository.activatePendingSmartOtpKey(uid, newId);
+            assertTrue(com.example.monebank.repository.BankRepository.hasSmartOtpKey(uid, newId));
+            for (int i = 0; i < 4; i++) assertEquals(newCodes.get(i), com.example.monebank.repository.BankRepository.smartOtp(uid, "fixture:" + i));
+            metadata.edit().remove(uid + ":alias").remove(uid + ":version").commit();
+            assertFalse(com.example.monebank.repository.BankRepository.hasSmartOtpKey(uid));
+            com.example.monebank.repository.BankRepository.recoverSmartOtpKey(uid, newId);
+            assertTrue(com.example.monebank.repository.BankRepository.hasSmartOtpKey(uid, newId));
+            com.example.monebank.repository.BankRepository.clearSmartOtpMove(uid);
+            assertNull(com.example.monebank.repository.BankRepository.pendingSmartOtpMove(uid));
+        } finally {
+            keys.deleteEntry("monebank-smart-otp:" + uid + ":" + oldId);
+            keys.deleteEntry("monebank-smart-otp:" + uid + ":" + newId);
+            metadata.edit().remove(uid + ":alias").remove(uid + ":version").remove(uid + ":pending-move").commit();
+        }
+    }
+
+    @Test
+    public void cameraLargeJpegIsNormalizedWithOrientation() throws Exception {
+        sessionSetup(new ApiClient(emulatorBackend()));
+        signIn("customer");
+        waitPhase(AuthRepository.Phase.READY);
+        androidx.lifecycle.ViewModelStore store = new androidx.lifecycle.ViewModelStore();
+        AtomicReference<com.example.monebank.viewmodel.KycViewModel> model = new AtomicReference<>();
+        AtomicReference<java.io.File> file = new AtomicReference<>();
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        try {
+            main(() -> {
+                model.set(new androidx.lifecycle.ViewModelProvider(store,
+                        new androidx.lifecycle.ViewModelProvider.NewInstanceFactory())
+                        .get(com.example.monebank.viewmodel.KycViewModel.class));
+                try {
+                    file.set(model.get().prepareCapture(context.getCacheDir(), 0));
+                } catch (java.io.IOException error) {
+                    throw new AssertionError(error);
+                }
+            });
+            int[] pixels = new int[2048 * 1024];
+            java.util.Random random = new java.util.Random(20261128L);
+            for (int i = 0; i < pixels.length; i++) pixels[i] = 0xff000000 | random.nextInt(0x1000000);
+            android.graphics.Bitmap image = android.graphics.Bitmap.createBitmap(
+                    pixels, 2048, 1024, android.graphics.Bitmap.Config.ARGB_8888);
+            try (java.io.OutputStream output = new java.io.FileOutputStream(file.get())) {
+                assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.JPEG, 100, output));
+            } finally {
+                image.recycle();
+            }
+            assertTrue(file.get().length() > 2 * 1024 * 1024);
+            androidx.exifinterface.media.ExifInterface exif =
+                    new androidx.exifinterface.media.ExifInterface(file.get());
+            exif.setAttribute(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, "6");
+            exif.saveAttributes();
+            main(() -> model.get().captured(true));
+            until(() -> model.get().previews.getValue()[0] != null);
+            assertFalse(file.get().exists());
+            assertEquals(512, model.get().previews.getValue()[0].getWidth());
+            assertEquals(1024, model.get().previews.getValue()[0].getHeight());
+            Field photos = com.example.monebank.viewmodel.KycViewModel.class.getDeclaredField("photos");
+            photos.setAccessible(true);
+            byte[] upload = ((byte[][]) photos.get(model.get()))[0];
+            assertTrue(upload.length <= 2 * 1024 * 1024);
+            assertEquals(512, android.graphics.BitmapFactory.decodeByteArray(upload, 0, upload.length).getWidth());
+        } finally {
+            main(store::clear);
+        }
+    }
+
+    @Test
+    public void manualPhysicalCameraAcceptance() throws Exception {
+        assumeTrue("Explicit human camera acceptance", enabled("m3ManualCamera"));
+        sessionSetup(new ApiClient(emulatorBackend()));
+        signIn(enabled("m3ManualOfficer") ? "officer" : "customer");
+        waitPhase(AuthRepository.Phase.READY);
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        java.io.File done = new java.io.File(context.getExternalFilesDir(null), "m3-camera-done");
+        assertFalse("Remove old completion marker before starting", done.exists());
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            waitPhase(AuthRepository.Phase.READY);
+            screen.onActivity(activity -> {
+                androidx.navigation.fragment.NavHostFragment host = (androidx.navigation.fragment.NavHostFragment)
+                        activity.getSupportFragmentManager().findFragmentById(R.id.navHost);
+                host.getNavController().navigate(R.id.kycFragment);
+            });
+            long deadline = android.os.SystemClock.elapsedRealtime() + TimeUnit.MINUTES.toMillis(30);
+            while (!done.exists() && android.os.SystemClock.elapsedRealtime() < deadline) {
+                Thread.sleep(1000);
+            }
+            assertTrue("Human session ended without completion marker", done.exists());
+        }
+    }
+
+    @Test
+    public void retailTalkBackMoneyScreenFocus() throws Exception {
+        assumeTrue(enabled("feTalkBack") && enabled("feTalkBackDirect"));
+        sessionSetup(new ApiClient(emulatorBackend()));
+        signIn("customer"); waitPhase(AuthRepository.Phase.READY);
+        android.app.UiAutomation automation = InstrumentationRegistry.getInstrumentation()
+                .getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+        JSONObject payload = new JSONObject().put("kind", "INTERNAL_TRANSFER")
+                .put("amountVnd", 100000).put("targetBank", "MONEBANK")
+                .put("targetAccountNumber", "100000004002").put("memo", "Gửi tiền sách");
+        JSONObject operation = new JSONObject().put("id", "GD-20261127-001")
+                .put("kind", "INTERNAL_TRANSFER").put("state", "AWAITING_AUTH")
+                .put("sourceAccountNumber", "100000004001").put("recipientName", "Trần Văn Minh")
+                .put("feeVnd", 0).put("requiresBiometric", false).put("payload", payload)
+                .put("expiresAt", java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).plusMinutes(30).toString());
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            waitPhase(AuthRepository.Phase.READY);
+            screen.onActivity(activity -> {
+                androidx.navigation.fragment.NavHostFragment host = (androidx.navigation.fragment.NavHostFragment)
+                        activity.getSupportFragmentManager().findFragmentById(R.id.navHost);
+                com.example.monebank.ui.VerifyTransactionFragment.showReview(
+                        host.getChildFragmentManager().getPrimaryNavigationFragment(), operation, () -> {});
+            });
+            checkTalkBackKeyboardFocus(automation, "Review/display-fixture");
+            onView(withText(R.string.review_go_back)).perform(click());
+            screen.onActivity(activity -> {
+                com.example.monebank.viewmodel.TransactionViewModel model = new androidx.lifecycle.ViewModelProvider(activity)
+                        .get(com.example.monebank.viewmodel.TransactionViewModel.class);
+                model.bind(repository.state().getValue().profile.uid);
+                // Display-only fixture: no durable intent, draft, poll or confirm dispatch.
+                try {
+                    for (String name : new String[]{"key", "operationId", "payload"}) {
+                        Field field = model.getClass().getDeclaredField(name);
+                        field.setAccessible(true); field.set(model, null);
+                    }
+                } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+                model.operation.setValue(operation);
+                ((androidx.navigation.fragment.NavHostFragment) activity.getSupportFragmentManager()
+                        .findFragmentById(R.id.navHost)).getNavController().navigate(R.id.verifyTransactionFragment);
+            });
+            checkTalkBackKeyboardFocus(automation, "Verify/display-fixture");
+            operation.put("state", "SUCCEEDED");
+            screen.onActivity(activity -> new androidx.lifecycle.ViewModelProvider(activity)
+                    .get(com.example.monebank.viewmodel.TransactionViewModel.class).operation.setValue(operation));
+            checkTalkBackKeyboardFocus(automation, "Receipt/display-fixture");
+            assertFalse(moneyModel(screen).hasIntent());
+        }
+    }
+
+    @Test
+    public void retailTalkBackNavigatesLoginAndRoleTabs() throws Exception {
+        assumeTrue(enabled("feTalkBack"));
+        sessionSetup(new ApiClient(emulatorBackend()));
+        main(() -> repository.signOut());
+        android.app.UiAutomation automation = InstrumentationRegistry.getInstrumentation()
+                .getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+        android.view.accessibility.AccessibilityManager accessibility =
+                (android.view.accessibility.AccessibilityManager) InstrumentationRegistry.getInstrumentation()
+                        .getTargetContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
+        assertTrue("TalkBack touch exploration must be enabled", accessibility.isTouchExplorationEnabled());
+        try (ActivityScenario<LoginActivity> login = ActivityScenario.launch(LoginActivity.class)) {
+            checkTalkBackKeyboardFocus(automation, "Login");
+        }
+        for (String role : new String[]{"customer", "officer"}) {
+            signIn(role); waitPhase(AuthRepository.Phase.READY);
+            try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+                waitPhase(AuthRepository.Phase.READY);
+                int[] destinations = "customer".equals(role) ?
+                        new int[]{R.id.homeFragment, R.id.servicesFragment, R.id.historyFragment, R.id.profileFragment} :
+                        new int[]{R.id.officerFragment, R.id.profileFragment};
+                for (int destination : destinations) {
+                    screen.onActivity(activity -> ((androidx.navigation.fragment.NavHostFragment)
+                            activity.getSupportFragmentManager().findFragmentById(R.id.navHost))
+                            .getNavController().navigate(destination));
+                    checkTalkBackKeyboardFocus(automation, role + "/" + InstrumentationRegistry
+                            .getInstrumentation().getTargetContext().getResources().getResourceEntryName(destination));
+                }
+            }
+            main(() -> repository.signOut());
+        }
+    }
+
+    private void checkTalkBackKeyboardFocus(android.app.UiAutomation automation, String screen) throws Exception {
+        java.util.Set<String> focused = new java.util.LinkedHashSet<>();
+        Thread.sleep(800);
+        java.util.ArrayDeque<android.view.accessibility.AccessibilityNodeInfo> pending = new java.util.ArrayDeque<>();
+        android.view.accessibility.AccessibilityNodeInfo initialRoot = automation.getRootInActiveWindow();
+        if (initialRoot != null) pending.add(initialRoot);
+        while (!pending.isEmpty()) {
+            android.view.accessibility.AccessibilityNodeInfo item = pending.removeFirst();
+            android.util.Log.i("MoneBankFeTalkBack", screen + " node=" + item.getViewIdResourceName()
+                    + " class=" + item.getClassName() + " text=" + (item.isPassword() ? "[password]" : item.getText())
+                    + " description=" + item.getContentDescription() + " children=" + item.getChildCount());
+            for (int child = 0; child < item.getChildCount(); child++) {
+                android.view.accessibility.AccessibilityNodeInfo next = item.getChild(child);
+                if (next != null) pending.add(next);
+            }
+        }
+        boolean direct = enabled("feTalkBackDirect");
+        java.io.File advance = new java.io.File(InstrumentationRegistry.getInstrumentation()
+                .getTargetContext().getFilesDir(), "fe-talkback-next");
+        if (direct) {
+            advance.delete();
+            android.util.Log.i("MoneBankFeTalkBack", "DIRECT READY " + screen);
+        }
+        long deadline = android.os.SystemClock.uptimeMillis() + 180000;
+        for (int swipe = 0; direct ? !advance.exists() && android.os.SystemClock.uptimeMillis() < deadline : swipe < 8; swipe++) {
+            if (!direct) {
+            long down = android.os.SystemClock.uptimeMillis();
+            int modifiers = android.view.KeyEvent.META_ALT_ON | android.view.KeyEvent.META_ALT_LEFT_ON;
+            automation.injectInputEvent(new android.view.KeyEvent(down, down,
+                    android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ALT_LEFT, 0, modifiers), true);
+            automation.injectInputEvent(new android.view.KeyEvent(down, down,
+                    android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, 0, modifiers), true);
+            automation.injectInputEvent(new android.view.KeyEvent(down, android.os.SystemClock.uptimeMillis(),
+                    android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, 0, modifiers), true);
+            automation.injectInputEvent(new android.view.KeyEvent(down, android.os.SystemClock.uptimeMillis(),
+                    android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ALT_LEFT, 0), true);
+            }
+            Thread.sleep(500);
+            android.view.accessibility.AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            android.view.accessibility.AccessibilityNodeInfo node = root == null ? null :
+                    root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
+            if (node != null && focused.add(node.getViewIdResourceName() + "/"
+                    + (node.isPassword() ? "[password]" : node.getText()) + "/" + node.getContentDescription()))
+                android.util.Log.i("MoneBankFeTalkBack", screen + " focusTarget=" + focused);
+        }
+        if (direct) assertTrue("Direct inspection must explicitly advance " + screen, advance.delete());
+        android.util.Log.i("MoneBankFeTalkBack", screen + " focus=" + focused);
+        assertTrue(screen + " must expose at least three distinct TalkBack focus targets: " + focused, focused.size() >= 3);
+    }
+
+    @Test
+    public void loginPasswordVisibilityAndResetValidation() {
+        try (ActivityScenario<LoginActivity> screen = ActivityScenario.launch(LoginActivity.class)) {
+            onView(withId(R.id.editPassword)).perform(scrollTo(), replaceText("sample"), closeSoftKeyboard());
+            onView(withContentDescription(R.string.show_password)).perform(scrollTo())
+                    .check((icon, missing) -> {
+                        if (missing != null) {
+                            throw missing;
+                        }
+                        float density = icon.getResources().getDisplayMetrics().density;
+                        assertTrue(icon.getWidth() >= Math.round(48 * density));
+                        assertTrue(icon.getHeight() >= Math.round(48 * density));
+                        assertTrue(icon.isFocusable());
+                    }).perform(click());
+            onView(withContentDescription(R.string.hide_password)).check(matches(isDisplayed()));
+            screen.onActivity(activity -> {
+                android.widget.EditText input = activity.findViewById(R.id.editPassword);
+                assertNull(input.getTransformationMethod());
+                assertEquals("sample", input.getText().toString());
+            });
+            screen.moveToState(androidx.lifecycle.Lifecycle.State.CREATED);
+            screen.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+            screen.onActivity(activity -> {
+                android.widget.EditText input = activity.findViewById(R.id.editPassword);
+                assertNotNull(input.getTransformationMethod());
+            });
+            onView(withId(R.id.editPassword)).perform(closeSoftKeyboard());
+            onView(withId(R.id.main)).perform(swipeUp());
+            onView(withId(R.id.btnForgotPassword)).perform(scrollTo(), click());
+            onView(withHint(R.string.field_name)).perform(replaceText(""), closeSoftKeyboard());
+            onView(withText(R.string.reset_send)).perform(click());
+            onView(withHint(R.string.field_name)).check(matches(hasErrorText(text(R.string.reset_name_required))));
+        }
+    }
+
+    @Test
+    public void retailHomeOpensOwnerDetail() throws Exception {
+        sessionSetup(new ApiClient(emulatorBackend()));
+        signIn("customer");
+        waitPhase(AuthRepository.Phase.READY);
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            until(() -> {
+                java.util.concurrent.atomic.AtomicBoolean ready = new java.util.concurrent.atomic.AtomicBoolean();
+                screen.onActivity(activity -> {
+                    android.widget.LinearLayout list = activity.findViewById(R.id.accountsList);
+                    ready.set(list != null && list.getChildCount() == 1);
+                });
+                return ready.get();
+            });
+            if (enabled("m6Emulator")) {
+                onView(org.hamcrest.Matchers.allOf(withId(R.id.tvAmountLabel),
+                        isDescendantOfA(withId(R.id.accountsList))))
+                        .check(matches(withText(R.string.available_label)));
+                screen.onActivity(activity -> {
+                    android.view.View transfer = activity.findViewById(R.id.btnTransfer);
+                    android.view.View branches = activity.findViewById(R.id.btnMap);
+                    android.view.View assistant = activity.findViewById(R.id.btnChat);
+                    android.widget.LinearLayout shortcuts = activity.findViewById(R.id.shortcuts);
+                    if (shortcuts.getOrientation() == android.widget.LinearLayout.HORIZONTAL) {
+                        assertEquals(transfer.getTop(), branches.getTop());
+                        assertEquals(transfer.getTop(), assistant.getTop());
+                        assertEquals(transfer.getHeight(), branches.getHeight());
+                        assertEquals(transfer.getHeight(), assistant.getHeight());
+                    } else {
+                        assertEquals(transfer.getWidth(), branches.getWidth());
+                        assertEquals(transfer.getWidth(), assistant.getWidth());
+                        assertTrue(transfer.getBottom() <= branches.getTop());
+                        assertTrue(branches.getBottom() <= assistant.getTop());
+                    }
+                });
+            }
+            capture("retail-home");
+            onView(org.hamcrest.Matchers.allOf(withId(R.id.accountCard),
+                    isDescendantOfA(withId(R.id.accountsList)))).perform(scrollTo(), click());
+            until(() -> sdkReady(screen, R.id.balanceCard));
+            onView(withId(R.id.balanceCard)).check(matches(isDisplayed()));
+            capture("retail-detail");
+            androidx.test.espresso.Espresso.pressBack();
+            onView(withId(R.id.btnMap)).check(matches(isEnabled()));
+        }
+    }
+
+    @Test
+    public void retailAmountSignsFollowPostedEntries() throws Exception {
+        JSONObject data = new JSONObject().put("status", "SUCCEEDED").put("amountVnd", 250000)
+                .put("direction", "SELF").put("entries", new org.json.JSONArray()
+                        .put(new JSONObject().put("accountId", "a").put("side", "DEBIT").put("amountVnd", 250000))
+                        .put(new JSONObject().put("accountId", "b").put("side", "CREDIT").put("amountVnd", 250000)));
+        com.example.monebank.model.TransactionRecord row = new com.example.monebank.model.TransactionRecord(data);
+        String amount = com.example.monebank.common.MoneyFormatter.vnd(250000);
+        assertEquals(amount, row.displayAmount(null));
+        assertEquals("−" + amount, row.displayAmount("a"));
+        assertEquals("+" + amount, row.displayAmount("b"));
+        data.put("status", "PENDING_EXTERNAL");
+        assertEquals(amount, row.displayAmount("a"));
+        data.put("status", "REJECTED");
+        assertEquals(amount, row.displayAmount("a"));
+        data.put("status", "SUCCEEDED").put("paymentMethod", "VNPAY");
+        assertEquals(amount, row.displayAmount("a"));
+    }
+
+    @Test
+    public void retailHistoryKeepsDateHeadingAcrossPages() throws Exception {
+        JSONObject first = new JSONObject().put("id", "history-first")
+                .put("kind", "TRANSFER").put("status", "SUCCEEDED")
+                .put("amountVnd", 250000).put("createdAt", "2026-11-25T10:00:00Z");
+        JSONObject nextPage = new JSONObject(first.toString()).put("id", "history-second")
+                .put("status", "PENDING_EXTERNAL").put("createdAt", "2026-11-25T09:00:00Z");
+        JSONObject previousDay = new JSONObject(first.toString()).put("id", "history-third")
+                .put("status", "REJECTED").put("createdAt", "2026-11-24T09:00:00Z");
+        java.util.concurrent.atomic.AtomicInteger opened = new java.util.concurrent.atomic.AtomicInteger();
+        try (ActivityScenario<LoginActivity> screen = ActivityScenario.launch(LoginActivity.class)) {
+            screen.onActivity(activity -> {
+                android.widget.LinearLayout list = new android.widget.LinearLayout(activity);
+                list.setOrientation(android.widget.LinearLayout.VERTICAL);
+                com.example.monebank.adapter.TransactionAdapter.append(list,
+                        new com.example.monebank.model.TransactionRecord(first), null, opened::incrementAndGet);
+                assertEquals(2, list.getChildCount());
+                com.example.monebank.adapter.TransactionAdapter.append(list,
+                        new com.example.monebank.model.TransactionRecord(nextPage), null, opened::incrementAndGet);
+                assertEquals(3, list.getChildCount());
+                com.example.monebank.adapter.TransactionAdapter.append(list,
+                        new com.example.monebank.model.TransactionRecord(previousDay), null, opened::incrementAndGet);
+                assertEquals(5, list.getChildCount());
+                assertEquals("25/11/2026", ((android.widget.TextView) list.getChildAt(0)).getText().toString());
+                assertEquals("24/11/2026", ((android.widget.TextView) list.getChildAt(3)).getText().toString());
+                list.getChildAt(2).performClick();
+                assertEquals(1, opened.get());
+            });
+        }
+    }
+
+    @Test
+    public void retailReceiptSeparatesPaymentAndTicketStatus() throws Exception {
+        JSONObject payload = new JSONObject().put("paymentMethod", "VNPAY").put("amountVnd", 90000);
+        JSONObject operation = new JSONObject().put("id", "receipt-display-fixture").put("payload", payload);
+        try (ActivityScenario<LoginActivity> screen = ActivityScenario.launch(LoginActivity.class)) {
+            androidx.fragment.app.Fragment fragment = new androidx.fragment.app.Fragment();
+            screen.onActivity(activity -> activity.getSupportFragmentManager().beginTransaction()
+                    .add(fragment, "receipt-display-test").commitNow());
+            for (String state : new String[]{"PENDING_VNPAY", "PAID_REVIEW", "SUCCEEDED"}) {
+                operation.put("state", state);
+                screen.onActivity(activity -> {
+                    android.app.Dialog dialog = com.example.monebank.ui.VerifyTransactionFragment.showResult(fragment, operation);
+                    android.widget.TextView reason = dialog.findViewById(R.id.tvReason);
+                    int expected = "PENDING_VNPAY".equals(state) ? R.string.vnpay_pending_progress :
+                            "PAID_REVIEW".equals(state) ? R.string.vnpay_ticket_review : R.string.vnpay_paid_ticket;
+                    assertEquals(activity.getString(expected), reason.getText().toString());
+                    assertEquals(com.example.monebank.common.MoneyFormatter.vnd(90000),
+                            ((android.widget.TextView) dialog.findViewById(R.id.tvAmount)).getText().toString());
+                    dialog.dismiss();
+                });
+            }
+        }
+    }
+
+    @Test
+    public void retailServicePickerKeepsSelectionOnRotation() throws Exception {
+        sessionSetup(new ApiClient(emulatorBackend()));
+        signIn("customer");
+        waitPhase(AuthRepository.Phase.READY);
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            until(() -> sdkReady(screen, R.id.servicesFragment));
+            onView(withId(R.id.servicesFragment)).perform(click());
+            until(() -> sdkReady(screen, R.id.chooseElectricity));
+            onView(withId(R.id.chooseElectricity)).check(matches(isDisplayed()));
+            onView(withId(R.id.chooseWater)).check(matches(isDisplayed()));
+            onView(withId(R.id.chooseTopup)).check(matches(isDisplayed()));
+            onView(withId(R.id.chooseMovie)).check(matches(isDisplayed()));
+            capture("retail-service-picker");
+            onView(withId(R.id.chooseTopup)).perform(scrollTo(), click());
+            onView(withId(R.id.selectedServiceLabel)).check(matches(withText(R.string.service_topup)));
+            screen.recreate();
+            waitPhase(AuthRepository.Phase.READY);
+            until(() -> sdkReady(screen, R.id.changeService));
+            onView(withId(R.id.selectedServiceLabel)).check(matches(withText(R.string.service_topup)));
+            onView(withId(R.id.changeService)).perform(scrollTo(), click());
+            onView(withId(R.id.chooseMovie)).perform(scrollTo(), click());
+            onView(withId(R.id.selectedServiceLabel)).check(matches(withText(R.string.service_movie)));
+            onView(withId(R.id.spinnerServiceMethod)).perform(scrollTo()).check(matches(isDisplayed()));
+            capture("retail-service-movie");
+        }
+    }
+
+    @Test
+    public void retailPaidBillHasNoQuoteAction() throws Exception {
+        assumeTrue(enabled("m5aEmulator"));
+        sessionSetup(new ApiClient(emulatorBackend()));
+        signIn("customer");
+        waitPhase(AuthRepository.Phase.READY);
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            until(() -> sdkReady(screen, R.id.servicesFragment));
+            onView(withId(R.id.servicesFragment)).perform(click());
+            until(() -> sdkReady(screen, R.id.chooseElectricity));
+            onView(withId(R.id.chooseElectricity)).perform(scrollTo(), click());
+            until(() -> spinnerHasRows(screen, R.id.spinnerServiceItem));
+            onView(withId(R.id.spinnerServiceItem)).perform(scrollTo(), click());
+            androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.containsString("Đã thanh toán"))
+                    .atPosition(0).perform(click());
+            onView(withId(R.id.btnServiceDraft)).perform(scrollTo())
+                    .check(matches(org.hamcrest.Matchers.not(isEnabled())));
+        }
+    }
+
+    @Test
+    public void retailOfficerWorkSectionsKeepSelection() throws Exception {
+        sessionSetup(new ApiClient(emulatorBackend()));
+        signIn("officer");
+        waitPhase(AuthRepository.Phase.READY);
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            until(() -> sdkReady(screen, R.id.btnOfficerPolicy));
+            onView(withId(R.id.btnSearch)).check(matches(withEffectiveVisibility(Visibility.VISIBLE)));
+            capture("retail-officer-customers");
+            onView(withId(R.id.btnOfficerPolicy)).perform(scrollTo(), click());
+            onView(withId(R.id.editRate3)).check(matches(withEffectiveVisibility(Visibility.VISIBLE)));
+            onView(withId(R.id.btnSearch)).check(matches(withEffectiveVisibility(Visibility.GONE)));
+            screen.recreate();
+            waitPhase(AuthRepository.Phase.READY);
+            until(() -> sdkReady(screen, R.id.btnOfficerPolicy));
+            onView(withId(R.id.editRate3)).check(matches(withEffectiveVisibility(Visibility.VISIBLE)));
+            capture("retail-officer-policy");
+            onView(withId(R.id.btnOfficerCustomers)).perform(scrollTo(), click());
+            onView(withId(R.id.btnSearch)).check(matches(withEffectiveVisibility(Visibility.VISIBLE)));
+            onView(withId(R.id.btnKyc)).perform(scrollTo(), click());
+            onView(withId(R.id.assist)).check(matches(withEffectiveVisibility(Visibility.VISIBLE)));
+        }
+    }
+
     @Test public void chatSchemaAndPrivacy() throws Exception {
         String[] rejected = {"{}", "[]", "{'text':'a','action':'NONE'}", "{\"text\":1,\"action\":\"NONE\"}",
                 "{\"text\":\"a\",\"action\":\"NONE\",\"action\":\"OPEN_TOPUP\"}",
@@ -151,8 +625,12 @@ public class BankingFlowTest {
                 model.set(provider.get(ChatViewModel.class));
             });
             onView(withId(R.id.btnChat)).perform(scrollTo(), click());
-            String[][] cases = {{"TOTP là gì?", "NONE"}, {"Mở hóa đơn điện", "OPEN_BILLS"},
-                    {"Mở nạp điện thoại", "OPEN_TOPUP"}, {"Mở lịch sử tháng 10 năm 2026", "OPEN_HISTORY"}};
+            String[][] cases = {
+                    {"TOTP là gì?", "NONE", "Đó là mã xác thực có thời hạn từ ứng dụng xác thực của bạn."},
+                    {"Mở hóa đơn điện", "OPEN_BILLS", "Bạn có thể xem hóa đơn điện trong mục Dịch vụ."},
+                    {"Mở nạp điện thoại", "OPEN_TOPUP", "Chọn tài khoản, nhập số điện thoại rồi chọn mệnh giá."},
+                    {"Mở lịch sử tháng 10 năm 2026", "OPEN_HISTORY", "Mở lịch sử tháng 10 để xem các giao dịch của bạn."}
+            };
             ChatViewModel chat = model.get();
             for (int i = 0; i < cases.length; i++) {
                 String question = cases[i][0], action = cases[i][1];
@@ -168,7 +646,7 @@ public class BankingFlowTest {
                                 android.content.res.Configuration.ORIENTATION_PORTRAIT);
                         assertEquals(1, controlled.requests);
                     }
-                    JSONObject fixture = new JSONObject().put("text", "Phản hồi kiểm thử").put("action", action);
+                    JSONObject fixture = new JSONObject().put("text", cases[i][2]).put("action", action);
                     if (i == 3) fixture.put("period", "2026-10");
                     controlled.response.set(ChatReply.parse(fixture.toString()));
                 }
@@ -195,13 +673,13 @@ public class BankingFlowTest {
                 }
                 if (i == 3) {
                     assertEquals("2026-10", reply.period);
-                    if (live) capture("chat-actions");
+                    capture(live ? "chat-actions" : "retail-chat-actions");
                 }
                 int label = i == 1 ? R.string.chat_bills : R.string.chat_topup;
                 if (i == 3) onView(withText("Mở lịch sử 2026-10")).perform(click());
                 else onView(withText(label)).perform(click());
                 if (i == 3) onView(withId(R.id.editMonth)).check(matches(withText("2026-10")));
-                else onView(withId(R.id.spinnerService)).check(matches(withSpinnerText(i == 1 ? "Hóa đơn điện" : "Nạp điện thoại")));
+                else onView(withId(R.id.selectedServiceLabel)).check(matches(withText(i == 1 ? R.string.service_electricity : R.string.service_topup)));
                 pressBackUnconditionally();
             }
             if (!live) {
@@ -227,7 +705,8 @@ public class BankingFlowTest {
                     assertFalse(com.example.monebank.common.ScreenNavigator.openChatAction(nav, "test-customer", stale));
                     assertTrue(controlled.response.isCancelled());
                 });
-                signIn("officer");
+                onView(withId(R.id.btnLogin)).check(matches(isDisplayed()));
+                uiLogin("officer", "emulator-only-fixture-123!");
                 waitPhase(AuthRepository.Phase.READY);
                 main(() -> { assertFalse(chat.ready()); assertTrue(chat.rows().getValue().isEmpty()); });
             }
@@ -279,7 +758,21 @@ public class BankingFlowTest {
         java.util.concurrent.atomic.AtomicInteger invalidTiles = new java.util.concurrent.atomic.AtomicInteger();
         java.lang.reflect.Method factory = com.example.monebank.ui.MapFragment.class.getDeclaredMethod("tileClient"); factory.setAccessible(true);
         okhttp3.OkHttpClient production = (okhttp3.OkHttpClient) factory.invoke(null);
-        org.maplibre.android.module.http.HttpRequestUtil.setOkHttpClient(production.newBuilder().addNetworkInterceptor(chain -> {
+        okhttp3.OkHttpClient.Builder mapClient = production.newBuilder();
+        if (enabled("m7OfflineTiles")) {
+            android.graphics.Bitmap tile = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888);
+            tile.eraseColor(0xFFF2F4EF);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            tile.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes);
+            tile.recycle();
+            byte[] pixels = bytes.toByteArray();
+            // Test-only canvas for saved route geometry. No tile provider call.
+            mapClient.addInterceptor(chain -> new okhttp3.Response.Builder()
+                    .request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("Local tile")
+                    .header("Cache-Control", "max-age=86400")
+                    .body(okhttp3.ResponseBody.create(pixels, okhttp3.MediaType.get("image/png"))).build());
+        }
+        org.maplibre.android.module.http.HttpRequestUtil.setOkHttpClient(mapClient.addNetworkInterceptor(chain -> {
             okhttp3.Request req = chain.request(); tileCalls.incrementAndGet();
             if (!req.isHttps() || !"tile.openstreetmap.org".equals(req.url().host())
                     || req.header("User-Agent") == null || !req.header("User-Agent").startsWith("MoneBank/")
@@ -543,7 +1036,7 @@ public class BankingFlowTest {
             cloudLogin(fixture.getString("officerPhone"), fixture.getString("officerPassword"));
             waitText(R.id.tvContent, text(R.string.officer_shell));
             assertEquals(fixture.getString("officerUid"), snapshot().profile.uid);
-            onView(withId(R.id.btnCreate)).perform(click());
+            onView(withId(R.id.btnCreate)).perform(scrollTo(), click());
             cloudCustomerFields(emailA, customerPassword, "Cloud QA customer A", "0900000011");
             onView(withId(R.id.btnNext)).perform(scrollTo(), click());
             capture("foundation-account-step");
@@ -595,7 +1088,7 @@ public class BankingFlowTest {
                 );
             }
             onView(withId(R.id.officerFragment)).perform(click());
-            onView(withId(R.id.btnCreate)).perform(click());
+            onView(withId(R.id.btnCreate)).perform(scrollTo(), click());
             cloudCustomerFields(emailB, customerPassword, "Cloud QA customer B", "0900000012");
             onView(withId(R.id.btnNext)).perform(scrollTo(), click());
             onView(withId(R.id.btnReview)).perform(scrollTo(), click());
@@ -715,7 +1208,7 @@ public class BankingFlowTest {
         sessionSetup(new ApiClient(emulatorBackend()));
         try (ActivityScenario<LoginActivity> screen = ActivityScenario.launch(LoginActivity.class)) {
             onView(withId(R.id.btnForgotPassword)).perform(scrollTo(), click());
-            onView(withHint(R.string.field_name)).perform(replaceText("Người dùng thử customer"));
+            onView(withHint(R.string.field_name)).perform(replaceText("Nguyễn Minh An"));
             onView(withHint(R.string.login_phone_label)).perform(replaceText(phoneFor("customer")));
             onView(withHint(R.string.field_identity_number)).perform(
                     replaceText("000000000001"),
@@ -976,14 +1469,14 @@ public class BankingFlowTest {
     public void customersOfficerCreatesCustomerAndThreeAccountsUi() throws Exception {
         assumeTrue(enabled("m2Emulator"));
         sessionSetup(new ApiClient(emulatorBackend()));
-        String label = "m2-" + UUID.randomUUID().toString().substring(0, 8);
+        String label = "khach-hang-" + UUID.randomUUID().toString().substring(0, 8);
         String password = "emulator-new-customer-123!";
         try (ActivityScenario<LoginActivity> screen = ActivityScenario.launch(LoginActivity.class)) {
             uiLogin("officer", "emulator-only-fixture-123!");
             waitPhase(AuthRepository.Phase.READY);
             waitText(R.id.tvContent, text(R.string.officer_shell));
             capture("foundation-officer");
-            onView(withId(R.id.btnCreate)).perform(click());
+            onView(withId(R.id.btnCreate)).perform(scrollTo(), click());
             capture("foundation-contact");
             onView(withId(R.id.editEmail)).perform(
                     scrollTo(),
@@ -1305,18 +1798,18 @@ public class BankingFlowTest {
                     }
                 }
         );
-        String label = "m2-retry-" + UUID.randomUUID().toString().substring(0, 8);
+        String label = "khach-hang-" + UUID.randomUUID().toString().substring(0, 8);
         try (ActivityScenario<LoginActivity> screen = ActivityScenario.launch(LoginActivity.class)) {
             uiLogin("officer", "emulator-only-fixture-123!");
             waitPhase(AuthRepository.Phase.READY);
             waitText(R.id.tvContent, text(R.string.officer_shell));
-            onView(withId(R.id.btnCreate)).perform(click());
+            onView(withId(R.id.btnCreate)).perform(scrollTo(), click());
             onView(withId(R.id.editEmail)).perform(
                     scrollTo(),
                     replaceText(label + "@test.invalid")
             );
             onView(withId(R.id.editPassword)).perform(replaceText("emulator-retry-password!"));
-            onView(withId(R.id.editName)).perform(replaceText("Khách hàng thử retry"));
+            onView(withId(R.id.editName)).perform(replaceText("Nguyễn An Nhiên"));
             onView(withId(R.id.editPhone)).perform(scrollTo(), replaceText(phoneFor(label)));
             onView(withId(R.id.editBirthDate)).perform(scrollTo(), replaceText("2000-01-15"));
             onView(withId(R.id.editIdentityNumber)).perform(
@@ -1703,6 +2196,108 @@ public class BankingFlowTest {
     }
 
     @Test
+    public void smartOtpPinActivatesAndConfirmsFromAndroid() throws Exception {
+        assumeTrue(enabled("m3SmartOtpEmulator"));
+        sessionSetup(new ApiClient(emulatorBackend()));
+        signIn("customer");
+        waitPhase(AuthRepository.Phase.READY);
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        assertTrue(context.getSharedPreferences("money-operation", Context.MODE_PRIVATE)
+                .edit().remove("test-customer").commit());
+        String fixturePin = "031426";
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            waitPhase(AuthRepository.Phase.READY);
+            JSONObject status = bank("GET", "/security/smart-otp", null);
+            assertTrue(status.getBoolean("enabled"));
+            String previousOtp = null;
+            if (enabled("m3SmartOtpMigration") && !status.getBoolean("confirmed")) {
+                assertFalse(status.getBoolean("legacyActive"));
+                JSONObject setup = bank("POST", "/security/totp/enroll", new JSONObject());
+                String secret = android.net.Uri.parse(setup.getString("otpauthUri")).getQueryParameter("secret");
+                long counter = System.currentTimeMillis() / 30_000;
+                bank("POST", "/security/totp/activate", new JSONObject()
+                        .put("enrollmentVersion", setup.getString("enrollmentVersion"))
+                        .put("otpCode", fixtureTotp(secret, counter - 1)));
+                previousOtp = fixtureTotp(secret, counter);
+            }
+            onView(withId(R.id.profileFragment)).perform(click());
+            if (!status.getBoolean("confirmed")) {
+                waitText(R.id.tvTotp, text(previousOtp == null ? R.string.smart_otp_setup : R.string.smart_otp_legacy));
+                onView(withId(R.id.editTotp)).perform(scrollTo(), replaceText(fixturePin), closeSoftKeyboard());
+                onView(withId(R.id.btnActivate)).perform(scrollTo(), click());
+                onView(androidx.test.espresso.matcher.ViewMatchers.withHint(R.string.smart_otp_pin_repeat))
+                        .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+                        .perform(replaceText(fixturePin), closeSoftKeyboard());
+                if (previousOtp != null) {
+                    onView(androidx.test.espresso.matcher.ViewMatchers.withHint(R.string.transfer_otp))
+                            .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+                            .perform(replaceText(previousOtp), closeSoftKeyboard());
+                }
+                onView(withId(android.R.id.button1)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+                        .perform(click());
+            }
+            waitText(R.id.tvTotp, text(R.string.smart_otp_active));
+            assertTrue(com.example.monebank.repository.BankRepository.hasSmartOtpKey("test-customer"));
+            assertTrue(bank("GET", "/security/smart-otp", null).getBoolean("confirmed"));
+            JSONObject payload = new JSONObject().put("kind", "INTERNAL_TRANSFER")
+                    .put("sourceAccountId", "smart-otp-source")
+                    .put("targetAccountNumber", "100000004082").put("targetBank", "MONEBANK")
+                    .put("amountVnd", 100_000);
+            AtomicReference<com.example.monebank.viewmodel.TransactionViewModel> model = new AtomicReference<>();
+            screen.onActivity(activity -> {
+                var current = new androidx.lifecycle.ViewModelProvider(activity)
+                        .get(com.example.monebank.viewmodel.TransactionViewModel.class);
+                model.set(current);
+                current.bind("test-customer");
+                current.draft(payload);
+                var host = (androidx.navigation.fragment.NavHostFragment)
+                        activity.getSupportFragmentManager().findFragmentById(R.id.navHost);
+                host.getNavController().navigate(R.id.verifyTransactionFragment);
+            });
+            until(() -> model.get().operation.getValue() != null);
+            waitText(R.id.tvOtpHelp, text(R.string.smart_otp_confirm_hint));
+            String oid = model.get().operation.getValue().getString("id");
+            onView(withId(R.id.editOtp)).perform(scrollTo(), replaceText(fixturePin), closeSoftKeyboard());
+            onView(withId(R.id.btnConfirm)).perform(scrollTo(), click());
+            sendPreparedSmartOtp(screen);
+            until(() -> "SUCCEEDED".equals(model.get().operation.getValue().optString("state")));
+            JSONObject detail = bank("GET", "/transactions/" + oid, null);
+            assertEquals(100_000L, detail.getJSONArray("entries").getJSONObject(0).getLong("amountVnd"));
+            onView(withText(android.R.string.ok)).perform(click());
+
+            java.io.File selfie = new java.io.File(context.getExternalFilesDir("m3-fixtures"), "david2.jpg");
+            assertTrue("Public face fixture required", selfie.isFile());
+            payload.put("amountVnd", 11_000_000);
+            main(() -> {
+                model.get().newIntent();
+                model.get().draft(payload);
+            });
+            until(() -> model.get().operation.getValue() != null
+                    && model.get().operation.getValue().optBoolean("requiresBiometric"));
+            onView(withId(R.id.btnConfirm)).check(matches(org.hamcrest.Matchers.not(isEnabled())));
+            com.example.monebank.viewmodel.KycViewModel photos = kycModel(screen);
+            main(() -> {
+                photos.preparePicker(com.example.monebank.viewmodel.KycViewModel.SELFIE);
+                photos.picked(context.getContentResolver(), android.net.Uri.fromFile(selfie));
+            });
+            // Supplying the frame starts proof verification automatically.
+            until(() -> {
+                AtomicReference<Boolean> ready = new AtomicReference<>(false);
+                screen.onActivity(activity -> ready.set(activity.findViewById(R.id.btnConfirm).isEnabled()));
+                return ready.get() || !photos.error.getValue().isEmpty();
+            });
+            assertEquals("Proof API error", "", photos.error.getValue());
+            String largeId = model.get().operation.getValue().getString("id");
+            onView(withId(R.id.editOtp)).perform(scrollTo(), replaceText(fixturePin), closeSoftKeyboard());
+            onView(withId(R.id.btnConfirm)).perform(scrollTo(), click());
+            sendPreparedSmartOtp(screen);
+            until(() -> "SUCCEEDED".equals(model.get().operation.getValue().optString("state")));
+            assertEquals(11_000_000L, bank("GET", "/transactions/" + largeId, null)
+                    .getJSONArray("entries").getJSONObject(0).getLong("amountVnd"));
+        }
+    }
+
+    @Test
     public void m4aTransferReviewTotpRecoveryAndSdkHistory() throws Exception {
         assumeTrue(enabled("m4aEmulator"));
         sessionSetup(new ApiClient(emulatorBackend()));
@@ -1721,9 +2316,9 @@ public class BankingFlowTest {
             androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.containsString("100000004001")).perform(click());
             onView(withId(R.id.editRecipient)).perform(scrollTo(), replaceText("100000004002"), closeSoftKeyboard());
             onView(withId(R.id.btnLookup)).perform(scrollTo(), click());
-            waitText(R.id.tvRecipient, context.getString(R.string.transfer_recipient_confirmed, "Local M4a recipient"));
+            waitText(R.id.tvRecipient, context.getString(R.string.transfer_recipient_confirmed, "Lê Hà My"));
             onView(withId(R.id.editAmount)).perform(scrollTo(), replaceText("100000"), closeSoftKeyboard());
-            onView(withId(R.id.editMemo)).perform(scrollTo(), replaceText("M4a isolated transfer"), closeSoftKeyboard());
+            onView(withId(R.id.editMemo)).perform(scrollTo(), replaceText("Gửi tiền sách"), closeSoftKeyboard());
             onView(withId(R.id.btnReview)).perform(scrollTo(), click());
             AtomicReference<com.example.monebank.viewmodel.TransactionViewModel> model = new AtomicReference<>();
             screen.onActivity(activity -> model.set(new androidx.lifecycle.ViewModelProvider(activity)
@@ -1732,6 +2327,7 @@ public class BankingFlowTest {
             String oid = model.get().operation.getValue().getString("id");
             screen.recreate(); waitPhase(AuthRepository.Phase.READY);
             onView(withId(R.id.btnContinue)).perform(scrollTo(), click());
+            onView(withText(R.string.review_next_totp)).perform(scrollTo()).check(matches(isDisplayed()));
             onView(withText(R.string.transfer_continue)).perform(click());
             onView(withId(R.id.btnPoll)).perform(scrollTo(), click());
             until(() -> !Boolean.TRUE.equals(model.get().busy.getValue()));
@@ -1751,6 +2347,10 @@ public class BankingFlowTest {
             main(() -> history.set(new com.example.monebank.repository.BankRepository().loadHistory(month, "m4a-source", null)));
             JSONObject page = Tasks.await(history.get(), 30, TimeUnit.SECONDS);
             assertEquals(oid, page.getJSONArray("transactions").getJSONObject(0).getString("id"));
+            // Finish the focused money flow before opening a top-level tab.
+            onView(withId(R.id.navigation)).check(matches(withEffectiveVisibility(Visibility.GONE)));
+            androidx.test.espresso.Espresso.pressBack();
+            androidx.test.espresso.Espresso.pressBack();
             onView(withId(R.id.historyFragment)).perform(click());
             until(() -> {
                 AtomicReference<Integer> count = new AtomicReference<>(0);
@@ -1766,7 +2366,7 @@ public class BankingFlowTest {
                 model.get().newIntent();
                 try { model.get().draft(new JSONObject().put("kind", "INTERNAL_TRANSFER").put("sourceAccountId", "m4a-source")
                         .put("targetBank", "MONEBANK").put("targetAccountNumber", "100000004002")
-                        .put("amountVnd", 11000000).put("memo", "M4a operation-bound proof")); }
+                        .put("amountVnd", 11000000).put("memo", "Thanh toán tiền nội thất")); }
                 catch (org.json.JSONException invalid) { throw new AssertionError(invalid); }
                 androidx.navigation.fragment.NavHostFragment host = (androidx.navigation.fragment.NavHostFragment)
                         activity.getSupportFragmentManager().findFragmentById(R.id.navHost);
@@ -1781,8 +2381,7 @@ public class BankingFlowTest {
                 photos.picked(context.getContentResolver(), android.net.Uri.fromFile(
                         new java.io.File(context.getExternalFilesDir("m3-fixtures"), "david2.jpg")));
             });
-            until(() -> photos.previews.getValue()[1] != null);
-            onView(withId(R.id.btnProof)).perform(scrollTo(), click());
+            // Supplying the frame starts proof verification automatically.
             until(() -> {
                 AtomicReference<Boolean> ready = new AtomicReference<>(false);
                 screen.onActivity(activity -> ready.set(activity.findViewById(R.id.btnConfirm).isEnabled()));
@@ -1853,6 +2452,40 @@ public class BankingFlowTest {
         }
     }
 
+    @Test
+    public void retailHistoryRestoresLoadedPages() throws Exception {
+        assumeTrue(enabled("m4aEmulator"));
+        sessionSetup(new ApiClient(emulatorBackend())); signIn("customer"); waitPhase(AuthRepository.Phase.READY);
+        AtomicReference<Integer> expected = new AtomicReference<>(0);
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            waitPhase(AuthRepository.Phase.READY);
+            onView(withId(R.id.historyFragment)).perform(click());
+            until(() -> sdkReady(screen, R.id.btnMore));
+            onView(withId(R.id.btnMore)).perform(scrollTo(), click());
+            until(() -> {
+                screen.onActivity(activity -> {
+                    android.widget.LinearLayout list = activity.findViewById(R.id.transactionList);
+                    expected.set(list == null ? 0 : list.getChildCount());
+                });
+                return expected.get() > 21;
+            });
+            int rowsBefore = expected.get();
+            screen.onActivity(activity -> activity.setRequestedOrientation(
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
+            until(() -> InstrumentationRegistry.getInstrumentation().getTargetContext()
+                    .getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE);
+            waitPhase(AuthRepository.Phase.READY);
+            until(() -> {
+                screen.onActivity(activity -> {
+                    android.widget.LinearLayout list = activity.findViewById(R.id.transactionList);
+                    expected.set(list == null ? 0 : list.getChildCount());
+                });
+                return expected.get() == rowsBefore;
+            });
+            capture("retail-history-restored-pages");
+        }
+    }
+
     private void productAccount(ActivityScenario<MainActivity> screen, String id) throws Exception {
         screen.onActivity(activity -> {
             Bundle args = new Bundle(); args.putString("accountId", id);
@@ -1882,16 +2515,73 @@ public class BankingFlowTest {
         return result.get();
     }
 
+    private void sendPreparedSmartOtp(ActivityScenario<MainActivity> screen) throws Exception {
+        com.example.monebank.viewmodel.TransactionViewModel model = moneyModel(screen);
+        until(model::smartOtpReady);
+        assertTrue("Smart OTP format", model.smartOtpCode.getValue().matches("[0-9]{6}"));
+        onView(withId(R.id.tvSmartOtpCode)).perform(scrollTo()).check(matches(isDisplayed()));
+        assertEquals("User has not sent the code yet", "AWAITING_AUTH",
+                bank("GET", "/operations/" + model.operation.getValue().getString("id"), null).getString("state"));
+        onView(withId(R.id.btnSendSmartOtp)).perform(scrollTo(), click());
+    }
+
+    private void ensureFixtureSmartOtp(ActivityScenario<MainActivity> screen) throws Exception {
+        JSONObject status = bank("GET", "/security/smart-otp", null);
+        assertTrue(status.getBoolean("enabled"));
+        if (status.optBoolean("confirmed") && com.example.monebank.repository.BankRepository
+                .hasSmartOtpKey("test-customer", status.optString("enrollmentId"))) return;
+        onView(withId(R.id.profileFragment)).perform(click());
+        if (!status.getBoolean("confirmed")) {
+            waitText(R.id.tvTotp, text(R.string.smart_otp_setup));
+            onView(withId(R.id.editTotp)).perform(scrollTo(), replaceText("031426"), closeSoftKeyboard());
+            onView(withId(R.id.btnActivate)).perform(scrollTo(), click());
+            onView(withHint(R.string.smart_otp_pin_repeat)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+                    .perform(replaceText("031426"), closeSoftKeyboard());
+            onView(withId(android.R.id.button1)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(click());
+        }
+        if (status.getBoolean("confirmed") && !com.example.monebank.repository.BankRepository.hasSmartOtpKey(
+                "test-customer", status.optString("enrollmentId"))) {
+            AtomicReference<com.example.monebank.viewmodel.ProfileViewModel> profile = new AtomicReference<>();
+            screen.onActivity(activity -> {
+                var host = (androidx.navigation.fragment.NavHostFragment) activity.getSupportFragmentManager().findFragmentById(R.id.navHost);
+                profile.set(new androidx.lifecycle.ViewModelProvider(host.getChildFragmentManager().getPrimaryNavigationFragment())
+                        .get(com.example.monebank.viewmodel.ProfileViewModel.class));
+            });
+            onView(withId(R.id.btnMoveSmartOtp)).perform(scrollTo(), click());
+            onView(withHint(R.string.smart_otp_pin)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+                    .perform(replaceText("031426"), closeSoftKeyboard());
+            onView(withId(android.R.id.button1)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(click());
+            until(() -> profile.get().replacement.getValue() != null || !profile.get().totpError.getValue().isEmpty());
+            assertEquals("Move setup error", "", profile.get().totpError.getValue());
+            onView(withText(android.R.string.cancel)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(click());
+            Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+            byte[] fixture = java.nio.file.Files.readAllBytes(new java.io.File(context.getExternalFilesDir("m3-fixtures"), "david2.jpg").toPath());
+            main(() -> profile.get().completeDeviceMove(fixture));
+        }
+        waitText(R.id.tvTotp, text(R.string.smart_otp_active));
+        assertTrue(com.example.monebank.repository.BankRepository.hasSmartOtpKey("test-customer",
+                bank("GET", "/security/smart-otp", null).getString("enrollmentId")));
+    }
+
     private long confirmProduct(ActivityScenario<MainActivity> screen, String secret, long usedCounter) throws Exception {
         com.example.monebank.viewmodel.TransactionViewModel money = moneyModel(screen);
         until(() -> money.operation.getValue() != null && !Boolean.TRUE.equals(money.busy.getValue()));
         assertEquals("AWAITING_AUTH", money.operation.getValue().optString("state"));
         onView(withId(R.id.btnProductReview)).perform(scrollTo(), click());
         onView(withText(R.string.transfer_continue)).perform(click());
-        while (System.currentTimeMillis() / 30000 < usedCounter) Thread.sleep(250);
-        long next = Math.max(usedCounter + 1, System.currentTimeMillis() / 30000);
-        onView(withId(R.id.editOtp)).perform(scrollTo(), replaceText(fixtureTotp(secret, next)), closeSoftKeyboard());
+        boolean smart = enabled("m4bSmartOtp");
+        if (smart) until(money::usesSmartOtp);
+        if (smart && "CASH_WITHDRAW".equals(money.operation.getValue().optString("kind"))) {
+            String id = money.operation.getValue().getString("id");
+            screen.recreate(); waitPhase(AuthRepository.Phase.READY);
+            assertEquals(id, money.operation.getValue().getString("id"));
+            onView(withId(R.id.editOtp)).check(matches(withText("")));
+        }
+        while (!smart && System.currentTimeMillis() / 30000 < usedCounter) Thread.sleep(250);
+        long next = smart ? usedCounter : Math.max(usedCounter + 1, System.currentTimeMillis() / 30000);
+        onView(withId(R.id.editOtp)).perform(scrollTo(), replaceText(smart ? secret : fixtureTotp(secret, next)), closeSoftKeyboard());
         onView(withId(R.id.btnConfirm)).perform(scrollTo(), click());
+        if (smart) sendPreparedSmartOtp(screen);
         until(() -> "SUCCEEDED".equals(money.operation.getValue().optString("state")));
         onView(withText(android.R.string.ok)).perform(click());
         onView(withId(R.id.editOtp)).check(matches(withText("")));
@@ -1903,19 +2593,35 @@ public class BankingFlowTest {
         assumeTrue(enabled("m4bEmulator"));
         sessionSetup(new ApiClient(emulatorBackend())); signIn("customer"); waitPhase(AuthRepository.Phase.READY);
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        context.getSharedPreferences("money-operation", Context.MODE_PRIVATE).edit().clear().commit();
+        // Restore the existing fixture intent; never discard a pending request to rerun a test.
         String saving = arguments().getString("m4bSavingId", "m4b-saving-37");
         try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
             waitPhase(AuthRepository.Phase.READY);
-            JSONObject enrollment = bank("POST", "/security/totp/enroll", new JSONObject());
-            String secret = android.net.Uri.parse(enrollment.getString("otpauthUri")).getQueryParameter("secret");
-            long counter = System.currentTimeMillis() / 30000;
-            bank("POST", "/security/totp/activate", new JSONObject().put("otpCode", fixtureTotp(secret, counter))
-                    .put("enrollmentVersion", enrollment.getString("enrollmentVersion")));
+            String secret;
+            long counter;
+            if (enabled("m4bSmartOtp")) {
+                ensureFixtureSmartOtp(screen); secret = "031426"; counter = -1;
+            } else {
+                JSONObject enrollment = bank("POST", "/security/totp/enroll", new JSONObject());
+                secret = android.net.Uri.parse(enrollment.getString("otpauthUri")).getQueryParameter("secret");
+                counter = System.currentTimeMillis() / 30000;
+                bank("POST", "/security/totp/activate", new JSONObject().put("otpCode", fixtureTotp(secret, counter))
+                        .put("enrollmentVersion", enrollment.getString("enrollmentVersion")));
+            }
+            com.example.monebank.viewmodel.TransactionViewModel money = moneyModel(screen);
+            main(() -> { money.bind("test-customer"); if (money.hasIntent()) money.poll(); });
+            if (money.hasIntent()) until(() -> money.operation.getValue() != null && !Boolean.TRUE.equals(money.busy.getValue()));
+            boolean resumeDeposit = money.pending();
+            if (resumeDeposit) {
+                assertEquals("CASH_DEPOSIT", money.operation.getValue().optString("kind"));
+                assertEquals(200000, money.operation.getValue().getJSONObject("payload").getLong("amountVnd"));
+            } else main(money::newIntent);
             long initial = sdkAccount("m4b-checking").getLong("balanceVnd");
             productAccount(screen, "m4b-checking");
-            onView(withId(R.id.editProductAmount)).perform(scrollTo(), replaceText("200000"), closeSoftKeyboard());
-            onView(withId(R.id.btnDeposit)).perform(scrollTo(), click());
+            if (!resumeDeposit) {
+                onView(withId(R.id.editProductAmount)).perform(scrollTo(), replaceText("200000"), closeSoftKeyboard());
+                onView(withId(R.id.btnDeposit)).perform(scrollTo(), click());
+            }
             counter = confirmProduct(screen, secret, counter);
             assertEquals(initial + 200000, sdkAccount("m4b-checking").getLong("balanceVnd"));
             JSONObject deposit = moneyModel(screen).operation.getValue();
@@ -1970,6 +2676,178 @@ public class BankingFlowTest {
         }
     }
 
+    private void navigateMoneyVerify(ActivityScenario<MainActivity> screen) {
+        screen.onActivity(activity -> ((androidx.navigation.fragment.NavHostFragment) activity.getSupportFragmentManager()
+                .findFragmentById(R.id.navHost)).getNavController().navigate(R.id.verifyTransactionFragment));
+    }
+
+    @Test public void manualPhysicalSmartOtpScreenAcceptance() throws Exception {
+        assumeTrue(enabled("m4ManualOtp"));
+        sessionSetup(new ApiClient(emulatorBackend())); signIn("customer"); waitPhase(AuthRepository.Phase.READY);
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        java.io.File done = new java.io.File(context.getExternalFilesDir(null), "manual-smart-otp-done");
+        assertFalse("Remove previous completion marker", done.exists());
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            waitPhase(AuthRepository.Phase.READY); ensureFixtureSmartOtp(screen);
+            com.example.monebank.viewmodel.TransactionViewModel model = moneyModel(screen);
+            main(() -> model.bind("test-customer"));
+            long before = sdkAccount("m4b-checking").getLong("balanceVnd");
+            main(() -> {
+                model.newIntent();
+                try { model.draft(new JSONObject().put("kind", "CASH_WITHDRAW").put("sourceAccountId", "m4b-checking").put("amountVnd", 1000)); }
+                catch (org.json.JSONException error) { throw new AssertionError(error); }
+            });
+            navigateMoneyVerify(screen);
+            until(() -> model.operation.getValue() != null && model.usesSmartOtp());
+            onView(withId(R.id.editOtp)).perform(scrollTo(), replaceText("031426"), closeSoftKeyboard());
+            onView(withId(R.id.btnConfirm)).perform(scrollTo(), click()); until(model::smartOtpReady);
+            onView(withId(R.id.tvSmartOtpCode)).perform(scrollTo()).check(matches(isDisplayed()));
+            assertEquals(before, sdkAccount("m4b-checking").getLong("balanceVnd"));
+            System.out.println("MANUAL_SMART_OTP_READY: awaiting user's send button, no money posted.");
+            long deadline = android.os.SystemClock.elapsedRealtime() + TimeUnit.MINUTES.toMillis(5);
+            while (!"SUCCEEDED".equals(model.operation.getValue().optString("state"))
+                    && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(250);
+            assertEquals("Manual send not completed", "SUCCEEDED", model.operation.getValue().optString("state"));
+            assertEquals(before - 1000, sdkAccount("m4b-checking").getLong("balanceVnd"));
+            assertNull(model.smartOtpCode.getValue());
+            System.out.println("MANUAL_SMART_OTP_SUCCESS: fixture debit verified, waiting for acknowledgement.");
+            while (!done.exists() && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(250);
+            assertTrue("Manual acceptance acknowledgement missing", done.exists());
+        }
+    }
+
+    @Test public void smartOtpPendingProcessRecovery() throws Exception {
+        assumeTrue(enabled("m4bSmartOtp"));
+        sessionSetup(new ApiClient(emulatorBackend())); signIn("customer"); waitPhase(AuthRepository.Phase.READY);
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences expected = context.getSharedPreferences("smart-money-recovery-fixture", Context.MODE_PRIVATE);
+        boolean restore = enabled("m4Recover");
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            waitPhase(AuthRepository.Phase.READY); ensureFixtureSmartOtp(screen);
+            com.example.monebank.viewmodel.TransactionViewModel model = moneyModel(screen);
+            main(() -> model.bind("test-customer"));
+            long before = sdkAccount("m4b-checking").getLong("balanceVnd");
+            if (!restore) main(() -> {
+                model.newIntent();
+                try { model.draft(new JSONObject().put("kind", "CASH_WITHDRAW").put("sourceAccountId", "m4b-checking").put("amountVnd", 10000)); }
+                catch (org.json.JSONException error) { throw new AssertionError(error); }
+            });
+            navigateMoneyVerify(screen);
+            until(() -> model.operation.getValue() != null && "AWAITING_AUTH".equals(model.operation.getValue().optString("state")));
+            until(model::usesSmartOtp);
+            String id = model.operation.getValue().getString("id");
+            if (restore) {
+                assertEquals(expected.getString("operation", ""), id);
+                assertEquals(expected.getLong("balance", -1), before);
+                assertNull(model.smartOtpCode.getValue());
+                onView(withId(R.id.editOtp)).check(matches(withText("")));
+            } else assertTrue(expected.edit().putString("operation", id).putLong("balance", before).commit());
+            onView(withId(R.id.editOtp)).perform(scrollTo(), replaceText("031426"), closeSoftKeyboard());
+            onView(withId(R.id.btnConfirm)).perform(scrollTo(), click()); until(model::smartOtpReady);
+            assertEquals(before, sdkAccount("m4b-checking").getLong("balanceVnd"));
+            if (restore) {
+                sendPreparedSmartOtp(screen);
+                until(() -> "SUCCEEDED".equals(model.operation.getValue().optString("state")));
+                assertEquals(before - 10000, sdkAccount("m4b-checking").getLong("balanceVnd"));
+                JSONObject replay = bank("POST", "/operations/" + id + "/confirm", new JSONObject().put("otpCode", "000000"));
+                assertEquals("SUCCEEDED", replay.getString("state"));
+                assertEquals(before - 10000, sdkAccount("m4b-checking").getLong("balanceVnd"));
+            }
+        }
+    }
+
+    @Test public void smartOtpManualSendRotationAndExpiry() throws Exception {
+        assumeTrue(enabled("m4bSmartOtp"));
+        java.util.concurrent.atomic.AtomicBoolean shortExpiry = new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicInteger confirms = new java.util.concurrent.atomic.AtomicInteger();
+        sessionSetup(new ApiClient(emulatorBackend()) {
+            @Override public Task<JSONObject> request(String token, String method, String path, JSONObject body) {
+                if ("POST".equals(method) && path.endsWith("/confirm")) confirms.incrementAndGet();
+                Task<JSONObject> response = super.request(token, method, path, body);
+                if (path.endsWith("/smart-otp/challenge") && shortExpiry.getAndSet(false))
+                    return response.continueWith(task -> {
+                        if (!task.isSuccessful()) throw task.getException();
+                        // Shortened response TTL tests client expiry without changing the server clock.
+                        return task.getResult().put("expiresAt", java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).plusSeconds(4).toString());
+                    });
+                return response;
+            }
+        });
+        signIn("customer"); waitPhase(AuthRepository.Phase.READY);
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            waitPhase(AuthRepository.Phase.READY); ensureFixtureSmartOtp(screen);
+            com.example.monebank.viewmodel.TransactionViewModel model = moneyModel(screen);
+            main(() -> model.bind("test-customer"));
+            long before = sdkAccount("m4b-checking").getLong("balanceVnd");
+            main(() -> {
+                model.newIntent();
+                try { model.draft(new JSONObject().put("kind", "CASH_WITHDRAW").put("sourceAccountId", "m4b-checking").put("amountVnd", 20000)); }
+                catch (org.json.JSONException error) { throw new AssertionError(error); }
+            });
+            navigateMoneyVerify(screen); until(() -> model.operation.getValue() != null && model.usesSmartOtp());
+            String id = model.operation.getValue().getString("id");
+            onView(withId(R.id.editOtp)).perform(scrollTo(), replaceText("031426"), closeSoftKeyboard());
+            onView(withId(R.id.btnConfirm)).perform(scrollTo(), click()); until(model::smartOtpReady);
+            screen.onActivity(activity -> activity.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
+            until(() -> contextOrientation() == android.content.res.Configuration.ORIENTATION_LANDSCAPE); waitPhase(AuthRepository.Phase.READY);
+            assertNull(model.smartOtpCode.getValue()); assertEquals(id, model.operation.getValue().getString("id"));
+            assertEquals(before, sdkAccount("m4b-checking").getLong("balanceVnd"));
+            screen.onActivity(activity -> activity.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
+            until(() -> contextOrientation() == android.content.res.Configuration.ORIENTATION_PORTRAIT); waitPhase(AuthRepository.Phase.READY);
+            onView(withId(R.id.editOtp)).check(matches(withText("")));
+            shortExpiry.set(true);
+            onView(withId(R.id.editOtp)).perform(scrollTo(), replaceText("031426"), closeSoftKeyboard());
+            onView(withId(R.id.btnConfirm)).perform(scrollTo(), click()); until(model::smartOtpReady);
+            until(() -> model.smartOtpCode.getValue() == null);
+            assertEquals(0, confirms.get()); assertEquals(before, sdkAccount("m4b-checking").getLong("balanceVnd"));
+            assertEquals("AWAITING_AUTH", bank("GET", "/operations/" + id, null).getString("state"));
+            onView(withId(R.id.editOtp)).perform(scrollTo(), replaceText("031426"), closeSoftKeyboard());
+            onView(withId(R.id.btnConfirm)).perform(scrollTo(), click()); sendPreparedSmartOtp(screen);
+            until(() -> "SUCCEEDED".equals(model.operation.getValue().optString("state")));
+            assertEquals(1, confirms.get()); assertEquals(before - 20000, sdkAccount("m4b-checking").getLong("balanceVnd"));
+        }
+    }
+
+    private int contextOrientation() {
+        return InstrumentationRegistry.getInstrumentation().getTargetContext().getResources().getConfiguration().orientation;
+    }
+
+    @Test public void smartOtpHighValueProofAndManualSend() throws Exception {
+        assumeTrue(enabled("m4bSmartOtp"));
+        sessionSetup(new ApiClient(emulatorBackend())); signIn("customer"); waitPhase(AuthRepository.Phase.READY);
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            waitPhase(AuthRepository.Phase.READY); ensureFixtureSmartOtp(screen);
+            com.example.monebank.viewmodel.TransactionViewModel model = moneyModel(screen);
+            main(() -> model.bind("test-customer"));
+            long initial = sdkAccount("m4b-checking").getLong("balanceVnd");
+            for (String kind : new String[]{"CASH_DEPOSIT", "CASH_WITHDRAW"}) {
+                main(() -> {
+                    model.newIntent();
+                    try { model.draft(new JSONObject().put("kind", kind).put("sourceAccountId", "m4b-checking").put("amountVnd", 11000000)); }
+                    catch (org.json.JSONException error) { throw new AssertionError(error); }
+                });
+                navigateMoneyVerify(screen);
+                until(() -> model.operation.getValue() != null && model.operation.getValue().optBoolean("requiresBiometric"));
+                String id = model.operation.getValue().getString("id");
+                com.example.monebank.viewmodel.KycViewModel photos = kycModel(screen);
+                main(() -> {
+                    photos.preparePicker(com.example.monebank.viewmodel.KycViewModel.SELFIE);
+                    photos.picked(context.getContentResolver(), android.net.Uri.fromFile(
+                            new java.io.File(context.getExternalFilesDir("m3-fixtures"), "david2.jpg")));
+                });
+                until(() -> sdkReady(screen, R.id.btnConfirm) || (photos.error.getValue() != null && !photos.error.getValue().isEmpty()));
+                assertEquals("Proof rejected", "", photos.error.getValue());
+                onView(withId(R.id.editOtp)).perform(scrollTo(), replaceText("031426"), closeSoftKeyboard());
+                onView(withId(R.id.btnConfirm)).perform(scrollTo(), click()); sendPreparedSmartOtp(screen);
+                until(() -> "SUCCEEDED".equals(model.operation.getValue().optString("state")));
+                assertEquals("SUCCEEDED", bank("GET", "/transactions/" + id, null).getString("status"));
+                onView(withText(android.R.string.ok)).perform(click());
+            }
+            assertEquals(initial, sdkAccount("m4b-checking").getLong("balanceVnd"));
+        }
+    }
+
     private boolean sdkReady(ActivityScenario<MainActivity> screen, int id) {
         AtomicReference<Boolean> ready = new AtomicReference<>(false);
         screen.onActivity(activity -> {
@@ -1977,6 +2855,15 @@ public class BankingFlowTest {
             ready.set(control != null && control.isEnabled() && control.getVisibility() == android.view.View.VISIBLE
                     && control.isLaidOut() && control.getWidth() > 0 && control.getHeight() > 0 && !control.isLayoutRequested());
         }); return ready.get();
+    }
+
+    private boolean spinnerHasRows(ActivityScenario<MainActivity> screen, int id) {
+        AtomicReference<Boolean> loaded = new AtomicReference<>(false);
+        screen.onActivity(activity -> {
+            android.widget.Spinner spinner = activity.findViewById(id);
+            loaded.set(spinner != null && spinner.isShown() && spinner.isEnabled() && spinner.getCount() > 0);
+        });
+        return loaded.get();
     }
 
     @Test
@@ -1991,6 +2878,7 @@ public class BankingFlowTest {
         main(() -> repository.signOut()); signIn("officer"); waitPhase(AuthRepository.Phase.READY);
         try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
             waitPhase(AuthRepository.Phase.READY);
+            onView(withId(R.id.btnOfficerPolicy)).perform(scrollTo(), click());
             onView(withId(R.id.editRate3)).perform(scrollTo(), replaceText("600"), closeSoftKeyboard());
             onView(withId(R.id.editRate6)).perform(scrollTo(), replaceText("650"), closeSoftKeyboard());
             onView(withId(R.id.editRate12)).perform(scrollTo(), replaceText("700"), closeSoftKeyboard());
@@ -2017,40 +2905,68 @@ public class BankingFlowTest {
         context.getSharedPreferences("money-operation", Context.MODE_PRIVATE).edit().clear().commit();
         try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
             waitPhase(AuthRepository.Phase.READY);
-            JSONObject enrollment = bank("POST", "/security/totp/enroll", new JSONObject());
-            String secret = android.net.Uri.parse(enrollment.getString("otpauthUri")).getQueryParameter("secret");
-            long counter = System.currentTimeMillis() / 30000;
-            bank("POST", "/security/totp/activate", new JSONObject().put("otpCode", fixtureTotp(secret, counter))
-                    .put("enrollmentVersion", enrollment.getString("enrollmentVersion")));
+            boolean smart = enabled("m5aSmartOtp");
+            String secret = null;
+            long counter = 0;
+            if (smart) ensureFixtureSmartOtp(screen);
+            else {
+                JSONObject enrollment = bank("POST", "/security/totp/enroll", new JSONObject());
+                secret = android.net.Uri.parse(enrollment.getString("otpauthUri")).getQueryParameter("secret");
+                counter = System.currentTimeMillis() / 30000;
+                bank("POST", "/security/totp/activate", new JSONObject().put("otpCode", fixtureTotp(secret, counter))
+                        .put("enrollmentVersion", enrollment.getString("enrollmentVersion")));
+            }
             String serviceAccount = "m5a-checking-" + android.os.Build.VERSION.SDK_INT;
             String serviceNumber = "1000000050" + android.os.Build.VERSION.SDK_INT;
             long initial = sdkAccount(serviceAccount).getLong("balanceVnd");
-            String[] choices = {"Hóa đơn điện", "Hóa đơn nước", "Nạp điện thoại", "Vé phim"};
+            int[] choices = {R.id.chooseElectricity, R.id.chooseWater, R.id.chooseTopup, R.id.chooseMovie};
             long[] amounts = {325000, 125000, 50000, 180000};
             long paid = 0;
+            int startAt = Integer.parseInt(arguments().getString("m5aStartAt", "0"));
+            assertTrue(startAt >= 0 && startAt < choices.length);
+            for (int i = 0; i < startAt; i++) paid += amounts[i];
+            initial += paid; // Resume an interrupted fixture without resetting completed payments.
             com.example.monebank.viewmodel.TransactionViewModel money = moneyModel(screen);
-            for (int i = 0; i < choices.length; i++) {
+            for (int i = startAt; i < choices.length; i++) {
                 screen.onActivity(activity -> {
                     androidx.navigation.fragment.NavHostFragment host = (androidx.navigation.fragment.NavHostFragment)
                             activity.getSupportFragmentManager().findFragmentById(R.id.navHost);
                     host.getNavController().navigate(R.id.servicesFragment);
                 });
-                until(() -> sdkReady(screen, R.id.btnServiceDraft) || sdkReady(screen, R.id.btnServiceNew));
-                if (i > 0) {
+                until(() -> sdkReady(screen, R.id.chooseElectricity) || sdkReady(screen, R.id.btnServiceNew));
+                if (i > 0 && money.hasIntent()) {
                     onView(withId(R.id.btnServiceNew)).perform(scrollTo(), click());
-                    until(() -> sdkReady(screen, R.id.btnServiceDraft));
+                    until(() -> !money.hasIntent());
+                    AtomicReference<Boolean> changeShown = new AtomicReference<>(false);
+                    screen.onActivity(activity -> changeShown.set(activity.findViewById(R.id.changeService).isShown()));
+                    if (changeShown.get()) onView(withId(R.id.changeService)).perform(scrollTo(), click());
+                    until(() -> sdkReady(screen, R.id.chooseElectricity));
                 }
-                onView(withId(R.id.spinnerService)).perform(scrollTo(), click());
-                androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.equalTo(choices[i])).perform(click());
+                onView(withId(choices[i])).perform(scrollTo(), click());
+                until(() -> spinnerHasRows(screen, R.id.spinnerServiceSource)
+                        && spinnerHasRows(screen, R.id.spinnerServiceItem));
                 onView(withId(R.id.spinnerServiceSource)).perform(scrollTo(), click());
                 androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.equalTo(serviceNumber)).perform(click());
+                if (i < 2) {
+                    onView(withId(R.id.spinnerServiceItem)).perform(scrollTo(), click());
+                    // Earlier runs can leave paid bills in the same demo profile.
+                    androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.allOf(
+                            org.hamcrest.Matchers.containsString("Chưa thanh toán"),
+                            org.hamcrest.Matchers.containsString(com.example.monebank.common.MoneyFormatter.vnd(amounts[i]))))
+                            .atPosition(0).perform(click());
+                }
+                until(() -> sdkReady(screen, R.id.btnServiceDraft));
                 if (i == 2) {
                     onView(withId(R.id.editServicePhone)).perform(scrollTo(), replaceText("0123456789"), closeSoftKeyboard());
                     onView(withId(R.id.btnServiceDraft)).perform(scrollTo(), click());
                     assertFalse(money.hasIntent());
                     onView(withId(R.id.editServicePhone)).perform(scrollTo(), replaceText("0900000001"), closeSoftKeyboard());
                 }
-                if (i == 3) onView(withId(R.id.editServiceQuantity)).perform(scrollTo(), replaceText("2"), closeSoftKeyboard());
+                if (i == 3) {
+                    onView(withId(R.id.spinnerServiceMethod)).perform(scrollTo(), click());
+                    androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.equalTo(context.getString(R.string.service_money_method))).perform(click());
+                    onView(withId(R.id.editServiceQuantity)).perform(scrollTo(), replaceText("2"), closeSoftKeyboard());
+                }
                 onView(withId(R.id.btnServiceDraft)).perform(scrollTo(), click());
                 until(() -> money.operation.getValue() != null && !Boolean.TRUE.equals(money.busy.getValue()));
                 JSONObject op = money.operation.getValue();
@@ -2064,10 +2980,23 @@ public class BankingFlowTest {
                 }
                 onView(withId(R.id.btnServiceReview)).perform(scrollTo(), click());
                 onView(withText(R.string.transfer_continue)).perform(click());
-                while (System.currentTimeMillis() / 30000 < counter) Thread.sleep(250);
-                counter = Math.max(counter + 1, System.currentTimeMillis() / 30000);
-                onView(withId(R.id.editOtp)).perform(scrollTo(), replaceText(fixtureTotp(secret, counter)), closeSoftKeyboard());
+                if (smart) until(money::usesSmartOtp);
+                while (!smart && System.currentTimeMillis() / 30000 < counter) Thread.sleep(250);
+                if (!smart) counter = Math.max(counter + 1, System.currentTimeMillis() / 30000);
+                onView(withId(R.id.editOtp)).perform(scrollTo(), replaceText(smart ? "031426" : fixtureTotp(secret, counter)), closeSoftKeyboard());
                 onView(withId(R.id.btnConfirm)).perform(scrollTo(), click());
+                if (smart) {
+                    until(money::smartOtpReady);
+                    assertEquals("Displayed code alone must not debit", initial - paid, sdkAccount(serviceAccount).getLong("balanceVnd"));
+                    try {
+                        bank("GET", "/transactions/" + op.getString("id"), null);
+                        org.junit.Assert.fail("History must not exist before the user sends Smart OTP");
+                    } catch (java.util.concurrent.ExecutionException expected) {
+                        assertTrue(expected.getCause() instanceof ApiClient.Failure);
+                        assertEquals(404, ((ApiClient.Failure) expected.getCause()).status);
+                    }
+                    sendPreparedSmartOtp(screen);
+                }
                 until(() -> "SUCCEEDED".equals(moneyModel(screen).operation.getValue().optString("state")));
                 onView(withText(android.R.string.ok)).perform(click());
                 onView(withId(R.id.editOtp)).check(matches(withText("")));
@@ -2224,20 +3153,43 @@ public class BankingFlowTest {
         context.getSharedPreferences("money-operation", Context.MODE_PRIVATE).edit().clear().commit();
         try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
             waitPhase(AuthRepository.Phase.READY);
-            JSONObject enrollment = bank("POST", "/security/totp/enroll", new JSONObject());
-            String secret = android.net.Uri.parse(enrollment.getString("otpauthUri")).getQueryParameter("secret");
-            long counter = System.currentTimeMillis()/30000;
-            bank("POST", "/security/totp/activate", new JSONObject().put("otpCode", fixtureTotp(secret,counter))
-                    .put("enrollmentVersion", enrollment.getString("enrollmentVersion")));
+            boolean smart = enabled("m5bSmartOtp");
+            String secret = null;
+            long counter = 0;
+            if (smart) ensureFixtureSmartOtp(screen);
+            else {
+                JSONObject enrollment = bank("POST", "/security/totp/enroll", new JSONObject());
+                secret = android.net.Uri.parse(enrollment.getString("otpauthUri")).getQueryParameter("secret");
+                counter = System.currentTimeMillis()/30000;
+                bank("POST", "/security/totp/activate", new JSONObject().put("otpCode", fixtureTotp(secret,counter))
+                        .put("enrollmentVersion", enrollment.getString("enrollmentVersion")));
+            }
             externalDraftForm(screen);
             JSONObject op = moneyModel(screen).operation.getValue();
             assertEquals("AWAITING_AUTH", op.getString("state"));
             onView(withId(R.id.btnContinue)).perform(scrollTo(),click());
             onView(withText(R.string.transfer_continue)).perform(click());
+            if (smart) until(() -> moneyModel(screen).usesSmartOtp());
             long next = Math.max(counter+1,System.currentTimeMillis()/30000);
-            onView(withId(R.id.editOtp)).perform(scrollTo(),replaceText(fixtureTotp(secret,next)),closeSoftKeyboard());
+            onView(withId(R.id.editOtp)).perform(scrollTo(),replaceText(smart ? "031426" : fixtureTotp(secret,next)),closeSoftKeyboard());
             onView(withId(R.id.btnConfirm)).perform(scrollTo(),click());
+            if (smart) {
+                until(() -> moneyModel(screen).smartOtpReady());
+                JSONObject beforeSend = sdkAccount("m5b-checking-37");
+                assertEquals("Displayed code must not debit", 1000000, beforeSend.getLong("balanceVnd"));
+                assertEquals("Displayed code must not hold funds", 0, beforeSend.getLong("reservedVnd"));
+                try {
+                    bank("GET", "/transactions/" + op.getString("id"), null);
+                    org.junit.Assert.fail("History must not exist before Smart OTP is sent");
+                } catch (java.util.concurrent.ExecutionException expected) {
+                    assertTrue(expected.getCause() instanceof ApiClient.Failure);
+                    assertEquals(404, ((ApiClient.Failure) expected.getCause()).status);
+                }
+                sendPreparedSmartOtp(screen);
+            }
             until(() -> "PENDING_EXTERNAL".equals(moneyModel(screen).operation.getValue().optString("state")));
+            assertEquals("PENDING_EXTERNAL", bank("POST", "/operations/" + op.getString("id") + "/confirm",
+                    new JSONObject().put("otpCode", "000000")).getString("state"));
             onView(withId(R.id.editOtp)).check(matches(withText("")));
             onView(withId(R.id.btnConfirm)).check(matches(org.hamcrest.Matchers.not(isEnabled())));
             assertTrue(context.getSharedPreferences("m5b-fixture", Context.MODE_PRIVATE).edit().putString("operation",op.getString("id")).commit());
@@ -2277,6 +3229,12 @@ public class BankingFlowTest {
             JSONObject history=sdkTransaction(expected);
             assertEquals(settled?"SUCCEEDED":"PENDING_EXTERNAL",history.getString("status"));
             assertEquals(settled?1:0,history.getJSONArray("entries").length());
+            if (settled) {
+                assertEquals("SUCCEEDED", bank("POST", "/operations/" + expected + "/confirm",
+                        new JSONObject().put("otpCode", "000000")).getString("state"));
+                assertEquals(900000, sdkAccount("m5b-checking-37").getLong("balanceVnd"));
+                assertEquals(0, sdkAccount("m5b-checking-37").getLong("reservedVnd"));
+            }
             onView(withId(R.id.btnContinue)).perform(scrollTo(),click());
             onView(withText(android.R.string.ok)).perform(click());
         }
@@ -2301,7 +3259,7 @@ public class BankingFlowTest {
             captureMoneyScreen(screen,"m5b-api33-draft");
             onView(withId(R.id.btnContinue)).perform(scrollTo(),click());
             onView(withText(R.string.transfer_continue)).check(matches(isDisplayed()));
-            onView(withText(android.R.string.cancel)).perform(click());
+            onView(withText(R.string.review_go_back)).perform(click());
         }
     }
 
@@ -2326,7 +3284,7 @@ public class BankingFlowTest {
             assertFalse(moneyModel(screen).hasIntent());
             onView(withId(R.id.editRecipient)).perform(scrollTo(),replaceText("100000005599"),closeSoftKeyboard());
             onView(withId(R.id.btnLookup)).perform(scrollTo(),click());
-            waitText(R.id.tvRecipient,context.getString(R.string.transfer_recipient_confirmed,"Hồi quy nội bộ"));
+            waitText(R.id.tvRecipient,context.getString(R.string.transfer_recipient_confirmed,"Trần Văn Minh"));
             onView(withId(R.id.btnReview)).perform(scrollTo(),click());
             until(() -> moneyModel(screen).operation.getValue()!=null);
             assertEquals("INTERNAL_TRANSFER",moneyModel(screen).operation.getValue().getString("kind"));
@@ -2342,20 +3300,26 @@ public class BankingFlowTest {
         context.getSharedPreferences("money-operation",Context.MODE_PRIVATE).edit().clear().commit();
         try(ActivityScenario<MainActivity> screen=ActivityScenario.launch(MainActivity.class)) {
             waitPhase(AuthRepository.Phase.READY);
-            JSONObject enrollment=bank("POST","/security/totp/enroll",new JSONObject());
-            String secret=android.net.Uri.parse(enrollment.getString("otpauthUri")).getQueryParameter("secret");
-            long counter=System.currentTimeMillis()/30000;
-            bank("POST","/security/totp/activate",new JSONObject().put("otpCode",fixtureTotp(secret,counter))
-                    .put("enrollmentVersion",enrollment.getString("enrollmentVersion")));
+            boolean smart=enabled("m6SmartOtp");
+            String secret=null;
+            long counter=0;
+            if(smart) ensureFixtureSmartOtp(screen);
+            else {
+                JSONObject enrollment=bank("POST","/security/totp/enroll",new JSONObject());
+                secret=android.net.Uri.parse(enrollment.getString("otpauthUri")).getQueryParameter("secret");
+                counter=System.currentTimeMillis()/30000;
+                bank("POST","/security/totp/activate",new JSONObject().put("otpCode",fixtureTotp(secret,counter))
+                        .put("enrollmentVersion",enrollment.getString("enrollmentVersion")));
+            }
             screen.onActivity(activity -> ((androidx.navigation.fragment.NavHostFragment)activity.getSupportFragmentManager()
                     .findFragmentById(R.id.navHost)).getNavController().navigate(R.id.servicesFragment));
+            until(() -> sdkReady(screen,R.id.chooseMovie));
+            onView(withId(R.id.chooseMovie)).perform(scrollTo(),click());
             until(() -> sdkReady(screen,R.id.btnServiceDraft));
-            onView(withId(R.id.spinnerService)).perform(scrollTo(),click());
-            androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.equalTo("Vé phim")).perform(click());
             onView(withId(R.id.spinnerServiceSource)).perform(scrollTo(),click());
             androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.equalTo("100000006037")).perform(click());
             onView(withId(R.id.spinnerServiceMethod)).perform(scrollTo(),click());
-            androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.equalTo("VNPAY · Sandbox")).perform(click());
+            androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.equalTo(text(R.string.service_vnpay_method))).perform(click());
             onView(withId(R.id.editServiceQuantity)).perform(scrollTo(),replaceText("1"),closeSoftKeyboard());
             onView(withId(R.id.btnServiceDraft)).perform(scrollTo(),click());
             until(() -> moneyModel(screen).operation.getValue()!=null && !Boolean.TRUE.equals(moneyModel(screen).busy.getValue()));
@@ -2364,10 +3328,33 @@ public class BankingFlowTest {
             assertEquals("VNPAY",op.getJSONObject("payload").getString("paymentMethod"));
             onView(withId(R.id.btnServiceReview)).perform(scrollTo(),click());
             onView(withText(R.string.transfer_continue)).perform(click());
+            if(smart) until(() -> moneyModel(screen).usesSmartOtp());
             long next=Math.max(counter+1,System.currentTimeMillis()/30000);
-            onView(withId(R.id.editOtp)).perform(scrollTo(),replaceText(fixtureTotp(secret,next)),closeSoftKeyboard());
+            onView(withId(R.id.editOtp)).perform(scrollTo(),replaceText(smart?"031426":fixtureTotp(secret,next)),closeSoftKeyboard());
             onView(withId(R.id.btnConfirm)).perform(scrollTo(),click());
+            if(smart) {
+                until(() -> moneyModel(screen).smartOtpReady());
+                assertEquals("AWAITING_AUTH",bank("GET","/operations/"+op.getString("id"),null).getString("state"));
+                JSONObject beforeSend=sdkAccount("m6-checking-37");
+                assertEquals(0,beforeSend.getLong("balanceVnd"));
+                assertEquals(0,beforeSend.getLong("reservedVnd"));
+                try {
+                    bank("GET","/transactions/"+op.getString("id"),null);
+                    org.junit.Assert.fail("Displaying Smart OTP must not authorize VNPay or create history");
+                } catch(java.util.concurrent.ExecutionException expected) {
+                    assertTrue(expected.getCause() instanceof ApiClient.Failure);
+                    assertEquals(404,((ApiClient.Failure)expected.getCause()).status);
+                }
+                sendPreparedSmartOtp(screen);
+            }
             until(() -> "PENDING_VNPAY".equals(moneyModel(screen).operation.getValue().optString("state")));
+            if(smart) {
+                assertEquals("PENDING_VNPAY",bank("POST","/operations/"+op.getString("id")+"/confirm",
+                        new JSONObject().put("otpCode","000000")).getString("state"));
+                assertEquals(0,sdkAccount("m6-checking-37").getLong("reservedVnd"));
+            }
+            onView(withId(R.id.editOtp)).check(matches(withEffectiveVisibility(Visibility.GONE)));
+            onView(withId(R.id.tvVnpayProgress)).check(matches(withText(R.string.vnpay_pending_progress)));
             assertEquals(0,sdkAccount("m6-checking-37").getLong("balanceVnd"));
             assertEquals(0,sdkTransaction(op.getString("id")).getJSONArray("entries").length());
             assertTrue(context.getSharedPreferences("m6-fixture",Context.MODE_PRIVATE).edit().putString("operation",op.getString("id")).commit());
@@ -2468,6 +3455,10 @@ public class BankingFlowTest {
         assertEquals("PENDING_VNPAY",sdkTransaction(expected).getString("status"));
         assertEquals(0,sdkAccount("m6-checking-37").getLong("balanceVnd"));
         capture("m6-api37-forged-return-pending");
+        onView(withId(R.id.btnServiceReview)).check(matches(withText(R.string.service_order_status)))
+                .perform(scrollTo(), click());
+        onView(withId(R.id.tvReason)).check(matches(withText(R.string.vnpay_pending_progress)));
+        onView(withText(android.R.string.ok)).perform(click());
     }
 
     private void m6ReturnToMainFromBrowser() throws Exception {
@@ -2737,13 +3728,13 @@ public class BankingFlowTest {
         sessionSetup(new ApiClient(emulatorBackend()));
         try (ActivityScenario<LoginActivity> screen = ActivityScenario.launch(LoginActivity.class)) {
             onView(withId(R.id.btnLogin)).perform(scrollTo(), click());
-            onView(withId(R.id.editEmail)).check(matches(hasErrorText(text(R.string.phone_required))));
+            onView(withText(R.string.phone_required)).check(matches(isDisplayed()));
             onView(withId(R.id.editEmail)).perform(replaceText("bad-email"));
             onView(withId(R.id.btnLogin)).perform(scrollTo(), click());
-            onView(withId(R.id.editEmail)).check(matches(hasErrorText(text(R.string.phone_invalid))));
+            onView(withText(R.string.phone_invalid)).check(matches(isDisplayed()));
             onView(withId(R.id.editEmail)).perform(replaceText(phoneFor("customer")));
             onView(withId(R.id.btnLogin)).perform(scrollTo(), click());
-            onView(withId(R.id.editPassword)).check(matches(hasErrorText(text(R.string.password_required))));
+            onView(withText(R.string.password_required)).check(matches(isDisplayed()));
             capture("login");
             uiLogin("customer", "wrong-password");
             waitPhase(AuthRepository.Phase.SIGNED_OUT);
@@ -2905,7 +3896,7 @@ public class BankingFlowTest {
             onView(withId(R.id.editPhone)).check(matches(org.hamcrest.Matchers.not(isFocusable())));
             uiLogout();
             waitPhase(AuthRepository.Phase.SIGNED_OUT);
-            waitText(R.id.tvWelcome, "Người dùng thử customer");
+            waitText(R.id.tvWelcome, "Nguyễn Minh An");
             onView(withId(R.id.editEmailLayout)).check(matches(withEffectiveVisibility(Visibility.GONE)));
             onView(withId(R.id.btnOtherAccount)).perform(scrollTo(), click());
             onView(withId(R.id.editEmail)).check(matches(withText("")));

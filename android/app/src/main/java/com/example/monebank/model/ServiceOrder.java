@@ -21,13 +21,14 @@ public final class ServiceOrder {
     public static String quoteDescription(JSONObject q) {
         String kind = q.optString("kind");
         if ("BILL_PAYMENT".equals(kind)) return ("ELECTRICITY".equals(q.optString("type")) ? "Điện" : "Nước")
-                + " · " + q.optString("customerCode") + " · Kỳ " + q.optString("period") + "\nINTERNAL · Dịch vụ mô phỏng";
+                + " · " + q.optString("customerCode") + " · Kỳ " + q.optString("period") + "\nSố dư MoneBank · Dịch vụ mô phỏng";
         if ("PHONE_TOPUP".equals(kind)) return q.optString("phone") + " · " + q.optString("carrier")
-                + "\nMệnh giá " + MoneyFormatter.vnd(q.optLong("unitPriceVnd")) + " · INTERNAL";
+                + "\nMệnh giá " + MoneyFormatter.vnd(q.optLong("unitPriceVnd")) + " · Số dư MoneBank";
+        boolean vnpay = "VNPAY".equals(q.optString("paymentMethod"));
         return q.optString("title") + " · " + q.optString("cinema") + "\n"
                 + com.example.monebank.ui.VerifyTransactionFragment.localTime(q.optString("startsAt"))
                 + "\n" + q.optInt("quantity") + " vé × " + MoneyFormatter.vnd(q.optLong("unitPriceVnd"))
-                + " · " + q.optString("paymentMethod") + "\nVé mô phỏng, chưa giữ chỗ. "
-                + ("VNPAY".equals(q.optString("paymentMethod")) ? "VNPay sandbox; không trừ số dư MoneBank. Đã trả nhưng hết vé sẽ cần xử lý, không tự hoàn tiền." : "Kiểm số lượng khi xác nhận.");
+                + " · " + (vnpay ? "VNPay sandbox" : "Số dư MoneBank") + "\nVé mô phỏng, chưa giữ chỗ. "
+                + (vnpay ? "VNPay thu tiền. Nếu vé chưa cấp sau thanh toán, đơn sẽ cần xử lý và chưa hoàn tiền." : "Kiểm số lượng khi xác nhận.");
     }
 }

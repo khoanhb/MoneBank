@@ -4,10 +4,14 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 
 import com.example.monebank.repository.BankRepository;
+import com.google.android.gms.tasks.Tasks;
 
 import org.json.JSONObject;
 
 public final class ProfileViewModel extends ViewModel {
+    public final MutableLiveData<JSONObject> replacement = new MutableLiveData<>();
+    public final MutableLiveData<Boolean> moveCaptureRequested = new MutableLiveData<>(false);
+    private String moveRequestId;
     public final MutableLiveData<JSONObject> data = new MutableLiveData<>();
     public final MutableLiveData<Boolean> busy = new MutableLiveData<>(false);
     public final MutableLiveData<Boolean> failed = new MutableLiveData<>(false);
@@ -35,6 +39,9 @@ public final class ProfileViewModel extends ViewModel {
                     return;
                 String identity = state.profile == null ? null : state.profile.uid + ":" + state.profile.role;
                 if (!java.util.Objects.equals(identity, totpOwner)) {
+                    replacement.setValue(null);
+                    moveCaptureRequested.setValue(false);
+                    moveRequestId = null;
                     enrollment.setValue(null);
                     totp.setValue(null);
                     totpError.setValue("");
@@ -73,7 +80,135 @@ public final class ProfileViewModel extends ViewModel {
     }
 
     public void loadTotp() {
-        totpRequest("GET", "", null);
+        long generation = session.bankGeneration();
+        if (!session.bankCurrent(generation) || Boolean.TRUE.equals(totpBusy.getValue())) return;
+        totpBusy.setValue(true);
+        new BankRepository().call("GET", "/security/smart-otp", null).addOnCompleteListener(task -> {
+            if (!session.bankCurrent(generation)) return;
+            totpBusy.setValue(false);
+            if (task.isSuccessful() && task.getResult().optBoolean("enabled")) {
+                String uid = session.state().getValue().profile.uid;
+                try {
+                    String id = task.getResult().optString("enrollmentId");
+                    if (task.getResult().optBoolean("confirmed")) BankRepository.recoverSmartOtpKey(uid, id);
+                    if (BankRepository.hasSmartOtpKey(uid, id)) {
+                        BankRepository.clearSmartOtpMove(uid);
+                        replacement.setValue(null);
+                    } else {
+                        String pending = BankRepository.pendingSmartOtpMove(uid);
+                        if (pending != null) replacement.setValue(new JSONObject().put("enrollmentId", pending));
+                    }
+                } catch (Exception error) { totpError.setValue("SMART_OTP_SETUP_FAILED"); return; }
+                enrollment.setValue(null);
+                totpError.setValue("");
+                totp.setValue(task.getResult());
+            } else {
+                totpRequest("GET", "", null);
+            }
+        });
+    }
+
+    public void enrollSmartOtp(String pin, String legacyOtp) {
+        long generation = session.bankGeneration();
+        if (!session.bankCurrent(generation) || Boolean.TRUE.equals(totpBusy.getValue())) return;
+        String uid = session.state().getValue().profile.uid;
+        BankRepository bank = new BankRepository();
+        totpBusy.setValue(true);
+        totpError.setValue("");
+        try {
+            JSONObject body = new JSONObject().put("pin", pin);
+            if (legacyOtp != null) body.put("legacyOtp", legacyOtp);
+            bank.call("POST", "/security/smart-otp/enroll", body)
+                    .onSuccessTask(setup -> {
+                        if (!session.bankCurrent(generation)) {
+                            return com.google.android.gms.tasks.Tasks.forCanceled();
+                        }
+                        String id = setup.getString("enrollmentId");
+                        BankRepository.storePendingSmartOtpKey(uid, id, setup.getString("deviceSecret"));
+                        return bank.call("POST", "/security/smart-otp/activate", new JSONObject()
+                                .put("enrollmentId", id)
+                                .put("otpCode", BankRepository.pendingSmartOtp(uid, id, "activate:" + id)))
+                                .onSuccessTask(result -> {
+                                    if (!session.bankCurrent(generation)) return Tasks.forCanceled();
+                                    BankRepository.activatePendingSmartOtpKey(uid, id);
+                                    return Tasks.forResult(result);
+                                });
+                    }).addOnCompleteListener(task -> {
+                        if (!session.bankCurrent(generation)) return;
+                        totpBusy.setValue(false);
+                        if (task.isSuccessful()) loadTotp();
+                        else {
+                            Exception error = task.getException();
+                            totpError.setValue(error instanceof com.example.monebank.api.ApiClient.Failure
+                                    ? ((com.example.monebank.api.ApiClient.Failure) error).code
+                                    : "SMART_OTP_SETUP_FAILED");
+                        }
+                    });
+        } catch (org.json.JSONException error) {
+            totpBusy.setValue(false);
+            totpError.setValue("SMART_OTP_SETUP_FAILED");
+        }
+    }
+
+    public void beginDeviceMove(String pin) {
+        long generation = session.bankGeneration();
+        if (!session.bankCurrent(generation) || Boolean.TRUE.equals(totpBusy.getValue())) return;
+        String uid = session.state().getValue().profile.uid;
+        if (moveRequestId == null) moveRequestId = java.util.UUID.randomUUID().toString();
+        totpBusy.setValue(true); totpError.setValue("");
+        try {
+            new BankRepository().call("POST", "/security/smart-otp/replace", new JSONObject()
+                    .put("pin", pin).put("requestId", moveRequestId)).addOnCompleteListener(task -> {
+                if (!session.bankCurrent(generation)) return;
+                totpBusy.setValue(false);
+                try {
+                    if (!task.isSuccessful()) { moveFailed(task.getException()); return; }
+                    JSONObject setup = task.getResult(); String id = setup.getString("enrollmentId");
+                    if (setup.optBoolean("confirmed")) {
+                        BankRepository.activatePendingSmartOtpKey(uid, id);
+                        BankRepository.clearSmartOtpMove(uid); replacement.setValue(null); loadTotp(); return;
+                    }
+                    BankRepository.storePendingSmartOtpKey(uid, id, setup.getString("deviceSecret"));
+                    BankRepository.saveSmartOtpMove(uid, id);
+                    replacement.setValue(new JSONObject().put("enrollmentId", id));
+                    moveCaptureRequested.setValue(true);
+                } catch (Exception error) { moveFailed(error); }
+            });
+        } catch (org.json.JSONException error) { totpBusy.setValue(false); moveFailed(error); }
+    }
+
+    public void completeDeviceMove(byte[] selfie) {
+        long generation = session.bankGeneration();
+        JSONObject setup = replacement.getValue();
+        if (setup == null || !session.bankCurrent(generation) || Boolean.TRUE.equals(totpBusy.getValue())) return;
+        String uid = session.state().getValue().profile.uid, id = setup.optString("enrollmentId");
+        totpBusy.setValue(true); totpError.setValue("");
+        try {
+            new BankRepository().call("POST", "/security/smart-otp/replace/" + id + "/verify", new JSONObject()
+                    .put("otpCode", BankRepository.pendingSmartOtp(uid, id, "replace:" + id))
+                    .put("selfie", android.util.Base64.encodeToString(selfie, android.util.Base64.NO_WRAP)))
+                    .addOnCompleteListener(task -> {
+                        if (!session.bankCurrent(generation)) return;
+                        totpBusy.setValue(false);
+                        try {
+                            if (!task.isSuccessful()) { moveFailed(task.getException()); return; }
+                            BankRepository.activatePendingSmartOtpKey(uid, id);
+                            BankRepository.clearSmartOtpMove(uid); replacement.setValue(null);
+                            moveRequestId = null; loadTotp();
+                        } catch (Exception error) { moveFailed(error); }
+                    });
+        } catch (Exception error) { totpBusy.setValue(false); moveFailed(error); }
+    }
+
+    private void moveFailed(Exception error) {
+        String code = error instanceof com.example.monebank.api.ApiClient.Failure
+                ? ((com.example.monebank.api.ApiClient.Failure) error).code : "SMART_OTP_SETUP_FAILED";
+        if ("SMART_OTP_ENROLLMENT_INVALID".equals(code)) {
+            if (session.state().getValue().profile != null)
+                BankRepository.clearSmartOtpMove(session.state().getValue().profile.uid);
+            replacement.setValue(null); moveRequestId = null;
+        }
+        totpError.setValue(code);
     }
 
     public void enrollTotp() {

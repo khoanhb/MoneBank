@@ -46,6 +46,19 @@ Quên mật khẩu nhận họ tên, SĐT, loại và số giấy tờ định d
 
 KYC dùng KYC_MODEL_DIR chứa YuNet/SFace đúng checksum và KYC_EVIDENCE_DIR là thư mục riêng tuyệt đối ngoài repository. Model/license và ảnh giữ trong runtime server riêng. Mỗi ảnh JPEG/PNG tối đa 2 MiB. Nộp ảnh đặt PENDING_REVIEW, NV xem bằng chứng rồi quyết định có lý do. Status/view/account/audit được cập nhật nguyên tử khi duyệt. Chi tiết model, bảo vệ ảnh và proof ở [kiến trúc](docs/architecture.md).
 
+Để thử liveness eKYC trên Firebase Emulator, bật `KYC_LIVENESS_REQUIRED=true` ở backend và cài bộ phân tích góc cho Python. Chế độ này dùng camera trước, hai hướng ngẫu nhiên và phiên hết hạn sau 90 giây. Máy chủ kiểm các khung hình và so khớp selfie trước khi đưa hồ sơ vào hàng chờ. Đây là kiểm thử thách chuyển động dành cho môi trường demo.
+
+1. Cài requirements backend như trên. Dùng thư mục package riêng cho MediaPipe để giữ OpenCV headless hiện có. Ví dụ trên PowerShell, chạy bằng Python của môi trường backend sau khi đặt `$posePackages` thành đường dẫn tuyệt đối ngoài repository.
+
+   ```powershell
+   python -m pip install --target $posePackages --no-deps mediapipe==0.10.32 absl-py==2.5.1 flatbuffers==25.12.19 sounddevice==0.5.6
+   python -m pip install --target $posePackages matplotlib==3.11.2
+   $env:PYTHONPATH = $posePackages
+   ```
+
+2. Đặt [Face Landmarker float16 v1](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) thành `face_landmarker.task` trong `KYC_MODEL_DIR`. Kiểm SHA-256 `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff`.
+3. Chạy backend cùng biến môi trường cấu hình emulator và mở app debug nối đúng backend. Dùng giấy tờ demo và thử trên Android có camera trước. Backend trả trạng thái yêu cầu liveness cho app khi môi trường demo đã bật.
+
 TOTP cần TOTP_ENCRYPTION_KEY ổn định trong env server riêng. Mở Hồ sơ để đăng ký ứng dụng xác thực, nhập mã 6 số và kích hoạt. Khi mất khóa thiết lập đang chờ, tải lại trạng thái rồi chọn tạo lại khóa. Server yêu cầu đăng nhập gần đây và version hiện hành, giữ bộ đếm sai/lockout. Khóa thiết lập chỉ hiển thị lúc enrollment.
 
 ## Cấp hồ sơ nhân viên bằng lệnh local
@@ -139,7 +152,7 @@ Android chọn DemoBank ở màn chuyển tiền, lookup account mô phỏng →
 Terminal MoneBank dùng cấu hình `DEMOBANK_BASE_URL=http://127.0.0.1:8002`, cùng secret và `DEMOBANK_WORKER_ENABLED=true`, rồi chạy entry point backend đã hướng dẫn ở trên. Seed lặp giữ nguyên tài khoản/số dư đã có. Không đưa giá trị secret vào lệnh/chat hoặc Android.
 
 
-Thanh toán phim có adapter VNPay PAY2.1.0 sandbox dùng chung order/xác thực/recovery/history. `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_RETURN_URL` chỉ ở cấu hình server riêng. Return phải là HTTPS `/api/v1/vnpay/return`; đăng ký HTTPS `/api/v1/vnpay/ipn` cho đúng merchant. Không bật access log chứa query callback. Chỉ endpoint sandbox chính thức được chấp nhận; không dùng tiền/thẻ thật. Return không chốt thanh toán. Đã kiểm checkout/IPN sandbox thật, browser/Back/pending/reopen và Return HTTPS qua guard READY đến kết quả trên API37. Theo phản hồi hỗ trợ VNPay được người dùng cung cấp ngày23/11/2026, tài khoản test tự đăng ký qua link dev không được hỗ trợ API query/refund. thanh toán VNPay giữ giới hạn chưa nghiệm thu QUERYDR với tài khoản hiện tại; phản hồi99 thiếu chữ ký không làm thay đổi trạng thái đơn. Callback tự ký chỉ là bằng chứng adapter; chi tiết và giới hạn tại biên bản tích hợp.
+Thanh toán phim có adapter VNPay PAY2.1.0 sandbox dùng chung order/xác thực/recovery/history. `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_RETURN_URL` chỉ ở cấu hình server riêng. Return phải là HTTPS `/api/v1/vnpay/return`; đăng ký HTTPS `/api/v1/vnpay/ipn` cho đúng merchant. Không bật access log chứa query callback. Chỉ endpoint sandbox chính thức được chấp nhận; không dùng tiền/thẻ thật. Return không chốt thanh toán. Đã kiểm checkout/IPN sandbox thật, browser/Back/pending/reopen và Return HTTPS qua guard READY đến kết quả trên API37. Theo phản hồi hỗ trợ VNPay được người dùng cung cấp ngày23/11/2026, tài khoản test tự đăng ký qua link dev không được hỗ trợ API query/refund. thanh toán VNPay giữ giới hạn chưa nghiệm thu QUERYDR với tài khoản hiện tại; phản hồi99 thiếu chữ ký không làm thay đổi trạng thái đơn. Callback tự ký chỉ là bằng chứng adapter; chi tiết và giới hạn tại biên bản tích hợp. Rà Smart OTP ngày30/11 trên API37 đã kiểm PIN → hiện mã chưa cấp quyền thanh toán → bấm gửi mới pending VNPAY, không debit/hold checking hoặc ghi history lặp. Ca này dùng fixture emulator và không gọi provider; không thay bằng chứng checkout/IPN thật trước đó.
 
 VNPAY không trừ/cộng balance MoneBank. Vé không reservation: callback đã xác minh thu tiền nhưng không đủ capacity/suất đã chiếu sẽ ghi đã trả và cần xử lý cấp vé, không tự refund. Đóng browser hoặc hết TTL vẫn giữ pending để tra lại; có đối soát server QUERYDR theo cùng ref, tối thiểu5phút mỗi đơn.
 

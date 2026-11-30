@@ -33,6 +33,12 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
+            <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/Text.MoneBank.Section"
+                    android:text="@string/contact_heading" />
+
             <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/editEmailLayout"
                     style="@style/Widget.MoneBank.Input"
@@ -102,6 +108,13 @@
                         android:inputType="phone"
                         android:textAppearance="@style/Text.MoneBank.Body" />
             </com.google.android.material.textfield.TextInputLayout>
+
+            <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_24"
+                    android:textAppearance="@style/Text.MoneBank.Section"
+                    android:text="@string/identity_heading" />
 
             <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/editBirthDateLayout"

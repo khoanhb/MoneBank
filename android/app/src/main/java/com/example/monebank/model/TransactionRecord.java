@@ -9,7 +9,7 @@ import com.example.monebank.ui.VerifyTransactionFragment;
 public final class TransactionRecord {
     public final JSONObject data;
     public TransactionRecord(JSONObject data) { this.data = data; }
-    public String title() {
+    public String operationLabel() {
         String direction = data.optString("direction");
         String label = "IN".equals(direction) ? "Nhận tiền" : "OUT".equals(direction) ? "Chuyển tiền" : "Chuyển giữa tài khoản";
         String kind = data.optString("kind");
@@ -18,10 +18,32 @@ public final class TransactionRecord {
         if ("SAVINGS_OPEN".equals(kind)) label = "Mở tiết kiệm";
         if ("SAVINGS_CLOSE".equals(kind)) label = "Tất toán tiết kiệm";
         if ("EXTERNAL_TRANSFER".equals(kind)) label = "Chuyển DemoBank mô phỏng";
-        if ("MOVIE_PURCHASE".equals(kind)) label = "Vé phim · " + data.optString("paymentMethod", "INTERNAL");
+        if ("MOVIE_PURCHASE".equals(kind))
+            label = "Vé phim · " + ("VNPAY".equals(data.optString("paymentMethod")) ? "VNPay sandbox" : "Số dư MoneBank");
         if ("BILL_PAYMENT".equals(kind)) label = "Thanh toán hóa đơn";
         if ("PHONE_TOPUP".equals(kind)) label = "Nạp điện thoại";
-        return label + " · " + MoneyFormatter.vnd(data.optLong("amountVnd"))
+        return label;
+    }
+
+    public String displayAmount(String selectedAccount) {
+        String amount = MoneyFormatter.vnd(data.optLong("amountVnd"));
+        if (!"SUCCEEDED".equals(data.optString("status")) || "VNPAY".equals(data.optString("paymentMethod"))) return amount;
+        JSONArray entries = data.optJSONArray("entries");
+        if (entries == null || (selectedAccount == null && entries.length() != 1)) return amount;
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject entry = entries.optJSONObject(i);
+            if (entry == null || (selectedAccount != null && !selectedAccount.equals(entry.optString("accountId")))) continue;
+            if (!entry.has("amountVnd") || entry.isNull("amountVnd")) return amount;
+            String side = entry.optString("side");
+            if ("DEBIT".equals(side) || "CREDIT".equals(side))
+                return ("DEBIT".equals(side) ? "−" : "+") + MoneyFormatter.vnd(entry.optLong("amountVnd"));
+        }
+        return amount;
+    }
+
+    public String title() {
+        String kind = data.optString("kind");
+        return operationLabel() + " · " + MoneyFormatter.vnd(data.optLong("amountVnd"))
                 + ("EXTERNAL_TRANSFER".equals(kind) || "VNPAY".equals(data.optString("paymentMethod")) ? " · " + MoneyOperation.stateLabel(data.optString("status")) : "");
     }
     public String detail() {

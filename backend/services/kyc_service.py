@@ -5,9 +5,11 @@ import binascii
 import hashlib
 import math
 import os
+import secrets
 import shutil
 from datetime import timedelta
 from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
@@ -16,12 +18,18 @@ from fastapi import HTTPException
 from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
+from backend.config import kyc_liveness_required
 from backend.database import commit_transaction
 from backend.services.account_service import now
 from backend.services.customer_service import client_profile
 
 MAX_IMAGE = 2 * 1024 * 1024
 MAX_BODY = 2 * (4 * ((MAX_IMAGE + 2) // 3)) + 1024
+MAX_POSE_FRAME = 256 * 1024
+MAX_POSE_EDGE = 720
+POSE_DIRECTIONS = ("LEFT", "RIGHT", "UP", "DOWN")
+LIVENESS_ALGORITHM = "head-pose-demo-v2"
+POSE_MODEL_HASH = "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
 MODEL_LOCK = Lock()
 MATCH_THRESHOLD = 0.363
 MODEL_HASHES = {
@@ -67,28 +75,175 @@ def decode(encoded):
     return image
 
 
-def compare(reference, selfie):
+def face_feature(detector, recognizer, image, no_face, fallback=None):
+    detector.setInputSize((image.shape[1], image.shape[0]))
+    _, faces = detector.detect(image)
+    if faces is None or len(faces) == 0:
+        if fallback is None:
+            raise HTTPException(422, no_face)
+        face = fallback
+    elif len(faces) != 1:
+        raise HTTPException(422, "KYC_MULTIPLE_FACES")
+    else:
+        face = faces[0]
+    return recognizer.feature(recognizer.alignCrop(image, face)).copy()
+
+
+def require_match(recognizer, first, second):
+    score = recognizer.match(first, second, cv2.FaceRecognizerSF_FR_COSINE)
+    if not math.isfinite(score):
+        raise ValueError("Invalid comparison")
+    if score < MATCH_THRESHOLD:
+        raise HTTPException(422, "KYC_FACE_MISMATCH")
+
+
+def compare(reference, selfie, *, reference_error="KYC_NO_FACE", selfie_error="KYC_NO_FACE"):
     directory = os.environ.get("KYC_MODEL_DIR")
     if not directory:
         raise HTTPException(503, "KYC_MODEL_UNAVAILABLE")
     try:
         with MODEL_LOCK:
             detector, recognizer = models(Path(directory))
-            features = []
-            for image in (reference, selfie):
-                detector.setInputSize((image.shape[1], image.shape[0]))
-                _, faces = detector.detect(image)
-                if faces is None or len(faces) == 0:
-                    raise HTTPException(422, "KYC_NO_FACE")
-                if len(faces) != 1:
-                    raise HTTPException(422, "KYC_MULTIPLE_FACES")
-                aligned = recognizer.alignCrop(image, faces[0])
-                features.append(recognizer.feature(aligned).copy())
-            score = recognizer.match(*features, cv2.FaceRecognizerSF_FR_COSINE)
-            if not math.isfinite(score):
-                raise ValueError("Invalid comparison")
-            if score < MATCH_THRESHOLD:
-                raise HTTPException(422, "KYC_FACE_MISMATCH")
+            first = face_feature(detector, recognizer, reference, reference_error)
+            second = face_feature(detector, recognizer, selfie, selfie_error)
+            require_match(recognizer, first, second)
+    except (OSError, ValueError, cv2.error):
+        raise HTTPException(503, "KYC_MODEL_UNAVAILABLE") from None
+
+
+def submission_limit():
+    if not kyc_liveness_required():
+        return MAX_BODY
+    return MAX_BODY + 4 * (4 * ((MAX_POSE_FRAME + 2) // 3)) + 1024
+
+
+@lru_cache(maxsize=1)
+def pose_model(directory):
+    import mediapipe as mp
+
+    path = directory / "face_landmarker.task"
+    with path.open("rb") as model:
+        if hashlib.file_digest(model, "sha256").hexdigest() != POSE_MODEL_HASH:
+            raise ValueError("Unexpected pose model checksum")
+    options = mp.tasks.vision.FaceLandmarkerOptions(
+        base_options=mp.tasks.BaseOptions(model_asset_path=str(path)),
+        num_faces=2,
+        output_facial_transformation_matrixes=True,
+    )
+    return mp.tasks.vision.FaceLandmarker.create_from_options(options)
+
+
+def load_pose_model():
+    directory = os.environ.get("KYC_MODEL_DIR")
+    if not directory:
+        raise HTTPException(503, "KYC_LIVENESS_UNAVAILABLE")
+    try:
+        with MODEL_LOCK:
+            return pose_model(Path(directory))
+    except (ImportError, OSError, RuntimeError, ValueError):
+        raise HTTPException(503, "KYC_LIVENESS_UNAVAILABLE") from None
+
+
+def decode_pose_frame(encoded):
+    from PIL import Image
+
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+        if not 0 < len(raw) <= MAX_POSE_FRAME:
+            raise HTTPException(413, "KYC_IMAGE_SIZE")
+        with Image.open(BytesIO(raw), formats=["JPEG"]) as header:
+            if min(header.size) < 64 or max(header.size) > MAX_POSE_EDGE:
+                raise ValueError("Unexpected pose dimensions")
+        frame = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
+        if frame is None:
+            raise ValueError("Invalid pose frame")
+        return frame
+    except (binascii.Error, OSError, ValueError, cv2.error, Image.DecompressionBombError):
+        raise HTTPException(422, "KYC_IMAGE_INVALID") from None
+
+
+def pose_matches(direction, pitch, yaw):
+    if not all(map(math.isfinite, (pitch, yaw))):
+        return False
+    if direction == "CENTER":
+        return max(abs(pitch), abs(yaw)) <= 10
+    angle, cross_axis = {
+        "LEFT": (-yaw, pitch),
+        "RIGHT": (yaw, pitch),
+        "UP": (pitch, yaw),
+        "DOWN": (-pitch, yaw),
+    }[direction]
+    return 18 <= angle <= 45 and abs(cross_axis) <= 15
+
+
+def pose_sequence_matches(poses, directions):
+    first_pitch, first_yaw = poses[0]
+    if not all(map(math.isfinite, (first_pitch, first_yaw))):
+        return False
+    if max(abs(first_pitch), abs(first_yaw)) > 15:
+        return False
+    for index, direction in enumerate(directions):
+        neutral_pitch, neutral_yaw = poses[2 * index]
+        turned_pitch, turned_yaw = poses[2 * index + 1]
+        end_pitch, end_yaw = poses[2 * index + 2]
+        if not pose_matches(direction, turned_pitch - neutral_pitch, turned_yaw - neutral_yaw):
+            return False
+        if not pose_matches("CENTER", end_pitch - first_pitch, end_yaw - first_yaw):
+            return False
+    return True
+
+
+def pose_face_row(frame, landmarks):
+    # Map Face Landmarker points to the five points used by OpenCV SFace.
+    height, width = frame.shape[:2]
+    points = np.asarray(
+        [(landmarks[index].x * width, landmarks[index].y * height)
+         for index in (33, 133, 362, 263, 1, 61, 291)], dtype=np.float32
+    )
+    if not np.isfinite(points).all():
+        raise HTTPException(422, "KYC_LIVENESS_SEQUENCE")
+    right_eye = (points[0] + points[1]) / 2
+    left_eye = (points[2] + points[3]) / 2
+    if left_eye[0] - right_eye[0] < 8:
+        raise HTTPException(422, "KYC_LIVENESS_SEQUENCE")
+    return np.asarray([0, 0, width, height, *right_eye, *left_eye,
+                       *points[4], *points[5], *points[6], 1], dtype=np.float32)
+
+
+def verify_pose_frames(before_selfie, selfie, directions):
+    detector = load_pose_model()
+    import mediapipe as mp
+
+    frames = [decode_pose_frame(encoded) for encoded in before_selfie] + [selfie]
+    fingerprints = {hashlib.sha256(frame.tobytes()).digest() for frame in frames}
+    if len(fingerprints) != len(frames):
+        raise HTTPException(422, "KYC_LIVENESS_SEQUENCE")
+    poses = []
+    landmarks = []
+    try:
+        with MODEL_LOCK:
+            for frame in frames:
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                result = detector.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb))
+                if len(result.face_landmarks) != 1 or len(result.facial_transformation_matrixes) != 1:
+                    raise HTTPException(422, "KYC_LIVENESS_SEQUENCE")
+                landmarks.append(result.face_landmarks[0])
+                matrix = np.asarray(result.facial_transformation_matrixes[0], dtype=np.float64)
+                pitch, yaw, _ = cv2.RQDecomp3x3(matrix[:3, :3])[0]
+                # MediaPipe uses a right-handed camera frame, with +Y up and +Z toward the camera.
+                poses.append((-pitch, -yaw))
+    except (RuntimeError, ValueError, cv2.error):
+        raise HTTPException(503, "KYC_LIVENESS_UNAVAILABLE") from None
+    if not pose_sequence_matches(poses, directions):
+        raise HTTPException(422, "KYC_LIVENESS_SEQUENCE")
+    try:
+        with MODEL_LOCK:
+            face_detector, recognizer = models(Path(os.environ["KYC_MODEL_DIR"]))
+            target = face_feature(face_detector, recognizer, selfie, "KYC_SELFIE_NO_FACE")
+            for frame, marks in zip(frames[:-1], landmarks[:-1], strict=True):
+                feature = face_feature(face_detector, recognizer, frame, "KYC_LIVENESS_SEQUENCE",
+                                       fallback=pose_face_row(frame, marks))
+                require_match(recognizer, feature, target)
     except (OSError, ValueError, cv2.error):
         raise HTTPException(503, "KYC_MODEL_UNAVAILABLE") from None
 
@@ -181,11 +336,15 @@ def status(db, uid):
     profile = customer(db.collection("users").document(uid).get())
     case_id = profile.get("kycCaseId")
     if case_id:
-        return case_for(db, case_id, uid, False)
-    return {
-        "status": profile.get("kycStatus", "NOT_SUBMITTED"),
-        "version": profile.get("kycVersion", 0),
-    }
+        result = case_for(db, case_id, uid, False)
+    else:
+        result = {
+            "status": profile.get("kycStatus", "NOT_SUBMITTED"),
+            "version": profile.get("kycVersion", 0),
+        }
+    if kyc_liveness_required():
+        result["livenessRequired"] = True
+    return result
 
 
 def case_for(db, case_id, actor, officer):
@@ -212,12 +371,112 @@ def check_submission(profile, version):
         raise HTTPException(409, "KYC_ALREADY_SUBMITTED")
 
 
+def renew(db, uid, body):
+    """Start a versioned replacement; retain approved evidence and block money until review."""
+    profile_ref = db.collection("users").document(uid)
+    identifier = "renew-" + hashlib.sha256((uid + "\0" + body.requestId).encode()).hexdigest()
+    ref = db.collection("kycCases").document(identifier)
+
+    @firestore.transactional
+    def commit(tx):
+        profile = customer(profile_ref.get(transaction=tx))
+        previous_request = ref.get(transaction=tx)
+        current_id = profile.get("kycCaseId")
+        current = db.collection("kycCases").document(current_id).get(transaction=tx) if current_id else None
+        if previous_request.exists:
+            saved = previous_request.to_dict()
+            if saved.get("renewalFromVersion") != body.version or saved.get("reason") != body.reason:
+                raise HTTPException(409, "KYC_VERSION_CONFLICT")
+            if current is None or not current.exists or current.get("ownerUid") != uid:
+                raise HTTPException(409, "KYC_VERSION_CONFLICT")
+            # A lost response must not restore the draft after submission or approval.
+            return public_case(current)
+        if profile.get("kycVersion") != body.version:
+            raise HTTPException(409, "KYC_VERSION_CONFLICT")
+        if (profile.get("kycStatus") != "APPROVED" or current is None or not current.exists
+                or current.get("ownerUid") != uid or current.get("status") != "APPROVED"
+                or current.get("version") != body.version):
+            raise HTTPException(409, "KYC_RENEWAL_NOT_ALLOWED")
+        version = body.version + 1
+        data = dict(ownerUid=uid, version=version, status="NOT_SUBMITTED",
+                    displayName=profile.get("displayName", ""), match="", reason=body.reason)
+        tx.create(ref, dict(data, previousCaseId=current_id, renewalFromVersion=body.version,
+                            requestedAt=now(), requestedBy=uid))
+        update_profile(db, tx, profile_ref, profile, kycCaseId=identifier,
+                       kycVersion=version, kycStatus="NOT_SUBMITTED")
+        audit(db, tx, uid, uid, identifier, version, "KYC_RENEW", body.reason)
+        return dict(data, caseId=identifier)
+
+    result = commit_transaction(db, commit)
+    if kyc_liveness_required():
+        result["livenessRequired"] = True
+    return result
+
+
+def challenge_ref(db, actor, uid):
+    pair = hashlib.sha256((actor + "\0" + uid).encode()).hexdigest()
+    return db.collection("kycLivenessChallenges").document(pair)
+
+
+def start_challenge(db, actor, uid, version):
+    if not kyc_liveness_required():
+        raise HTTPException(404, "KYC_LIVENESS_DISABLED")
+    load_pose_model()
+    ref = challenge_ref(db, actor, uid)
+    profile_ref = db.collection("users").document(uid)
+    challenge_id = uuid4().hex
+    directions = secrets.SystemRandom().sample(POSE_DIRECTIONS, 2)
+
+    @firestore.transactional
+    def commit(tx):
+        check_submission(customer(profile_ref.get(transaction=tx)), version)
+        ref.get(transaction=tx)
+        expires = now() + timedelta(seconds=90)
+        tx.set(ref, {
+            "challengeId": challenge_id,
+            "actorUid": actor,
+            "ownerUid": uid,
+            "kycVersion": version,
+            "directions": directions,
+            "algorithm": LIVENESS_ALGORITHM,
+            "expiresAt": expires,
+            "used": False,
+        })
+        return {"challengeId": challenge_id, "directions": directions,
+                "expiresAt": expires, "expiresInSeconds": 90}
+
+    return commit_transaction(db, commit)
+
+
+def require_challenge(snapshot, actor, uid, body):
+    data = snapshot.to_dict() or {}
+    if (data.get("actorUid") != actor or data.get("ownerUid") != uid
+            or data.get("kycVersion") != body.version or data.get("challengeId") != body.challengeId
+            or data.get("algorithm") != LIVENESS_ALGORITHM or data.get("used") is not False
+            or not data.get("expiresAt") or data["expiresAt"] <= now()):
+        raise HTTPException(409, "KYC_LIVENESS_EXPIRED")
+    return data["directions"]
+
+
 def submit(db, actor, uid, body):
     profile_ref = db.collection("users").document(uid)
     check_submission(customer(profile_ref.get()), body.version)
+    challenge = None
+    if kyc_liveness_required():
+        if not body.challengeId or body.poseFrames is None:
+            raise HTTPException(422, "KYC_LIVENESS_REQUIRED")
+        challenge = challenge_ref(db, actor, uid)
+        directions = require_challenge(challenge.get(), actor, uid, body)
+    elif body.challengeId is not None or body.poseFrames is not None:
+        raise HTTPException(422, "KYC_LIVENESS_DISABLED")
     reference = decode(body.reference)
     selfie = decode(body.selfie)
-    compare(reference, selfie)
+    if challenge is not None:
+        compare(reference, selfie, reference_error="KYC_REFERENCE_NO_FACE",
+                selfie_error="KYC_SELFIE_NO_FACE")
+        verify_pose_frames(body.poseFrames, selfie, directions)
+    else:
+        compare(reference, selfie)
     ref = db.collection("kycCases").document(uuid4().hex)
     save_evidence(ref.id, reference, selfie)
 
@@ -225,6 +484,9 @@ def submit(db, actor, uid, body):
     def commit(tx):
         profile = customer(profile_ref.get(transaction=tx))
         check_submission(profile, body.version)
+        previous_case_id = profile.get("kycCaseId")
+        if challenge is not None:
+            require_challenge(challenge.get(transaction=tx), actor, uid, body)
         version = body.version + 1
         data = dict(
             ownerUid=uid,
@@ -234,7 +496,13 @@ def submit(db, actor, uid, body):
             match="MATCH",
             reason="",
         )
-        tx.create(ref, dict(data, submittedAt=now(), submittedBy=actor))
+        stored = dict(data, submittedAt=now(), submittedBy=actor)
+        if previous_case_id:
+            stored["previousCaseId"] = previous_case_id
+        if challenge is not None:
+            stored["livenessAlgorithm"] = LIVENESS_ALGORITHM
+            tx.update(challenge, {"used": True, "caseId": ref.id})
+        tx.create(ref, stored)
         update_profile(
             db,
             tx,

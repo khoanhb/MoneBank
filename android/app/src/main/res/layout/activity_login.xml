@@ -1,5 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:app="http://schemas.android.com/apk/res-auto"
+        xmlns:aapt="http://schemas.android.com/aapt"
         android:id="@+id/main"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -9,52 +11,64 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="@dimen/page_padding"
             android:layout_gravity="center_horizontal">
 
         <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-
-            <ImageView
-                    android:layout_width="88dp"
-                    android:layout_height="wrap_content"
-                    android:src="@drawable/logo_monebank"
-                    android:scaleType="fitCenter"
-                    android:importantForAccessibility="no"
-                    android:adjustViewBounds="true" />
-
-            <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textAppearance="@style/Text.MoneBank.Title"
-                    android:text="@string/app_name"
-                    android:layout_marginTop="12dp" />
-        </LinearLayout>
-
-        <LinearLayout
+                android:id="@+id/hero"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:layout_marginTop="48dp">
-
-            <TextView
+                android:paddingHorizontal="20dp"
+                android:paddingTop="20dp"
+                android:paddingBottom="36dp">
+            <aapt:attr name="android:background">
+                <vector android:width="360dp" android:height="1dp"
+                        android:viewportWidth="360" android:viewportHeight="210">
+                    <path android:fillColor="@color/home_hero_start"
+                            android:pathData="M0,0 H360 V187 C250,169 124,227 0,201 Z" />
+                    <path android:strokeColor="#91BCB7" android:strokeWidth="1.4"
+                            android:pathData="M225,-5 Q266,54 360,27" />
+                    <path android:strokeColor="#7289A7" android:strokeWidth="1.4"
+                            android:pathData="M220,-5 Q262,62 360,33" />
+                    <path android:strokeColor="#546D8D" android:strokeWidth="1.4"
+                            android:pathData="M214,-5 Q260,70 360,39" />
+                </vector>
+            </aapt:attr>
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:layout_width="38dp" android:layout_height="28dp"
+                        android:src="@drawable/logo_monebank" android:importantForAccessibility="no" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp" android:textColor="@color/on_button"
+                        android:textAppearance="@style/Text.MoneBank.Section" android:text="@string/app_name" />
+            </LinearLayout>
+            <Space android:id="@+id/heroSpace" android:layout_width="1dp" android:layout_height="32dp" />
+            <TextView android:id="@+id/tvWelcome" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textAppearance="@style/Text.MoneBank.Amount"
+                    android:textColor="@color/on_button" android:text="@string/login_welcome" />
+            <TextView android:id="@+id/loginCaption" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                    android:textColor="@color/on_button" android:text="@string/login_caption" />
+            <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnOtherAccount"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:textAppearance="@style/Text.MoneBank.Title"
-                    android:text="@string/login_welcome"
-                    android:id="@+id/tvWelcome" />
+                    android:textColor="@color/on_button"
+                    android:text="@string/other_account"
+                    android:minHeight="48dp"
+                    style="@style/Widget.MoneBank.TextButton"
+                    android:textAlignment="viewStart"
+                    android:gravity="start|center_vertical"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="0dp" />
 
-            <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textAppearance="@style/Text.MoneBank.Label"
-                    android:text="@string/login_caption"
-                    android:layout_marginTop="@dimen/space_8" />
-
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:padding="@dimen/page_padding" android:orientation="vertical">
             <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/editEmailLayout"
+                    app:expandedHintEnabled="false"
+                    app:placeholderText="@string/login_phone_placeholder"
                     style="@style/Widget.MoneBank.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -74,6 +88,11 @@
 
             <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/editPasswordLayout"
+                    app:expandedHintEnabled="false"
+                    app:placeholderText="@string/login_password_placeholder"
+                    app:endIconMode="password_toggle"
+                    app:endIconContentDescription="@string/show_password"
+                    app:endIconMinSize="48dp"
                     style="@style/Widget.MoneBank.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -100,17 +119,6 @@
                     android:layout_marginTop="20dp"
                     android:text="@string/login_button" />
 
-            <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnOtherAccount"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/other_account"
-                    android:minHeight="48dp"
-                    style="@style/Widget.MoneBank.TextButton"
-                    android:gravity="start|center_vertical"
-                    android:paddingStart="0dp"
-                    android:paddingEnd="0dp" />
-
             <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -125,7 +133,8 @@
                         android:minHeight="48dp"
                         style="@style/Widget.MoneBank.TextButton"
                         android:layout_weight="1"
-                        android:gravity="start|center_vertical"
+                        android:textAlignment="viewStart"
+                    android:gravity="start|center_vertical"
                         android:paddingStart="0dp"
                         android:paddingEnd="0dp" />
 
@@ -137,6 +146,7 @@
                         android:minHeight="48dp"
                         style="@style/Widget.MoneBank.TextButton"
                         android:layout_weight="1"
+                        android:textAlignment="viewEnd"
                         android:gravity="end|center_vertical"
                         android:paddingStart="0dp"
                         android:paddingEnd="0dp" />

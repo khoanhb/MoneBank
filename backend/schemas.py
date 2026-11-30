@@ -64,6 +64,38 @@ class ConfirmOperation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     otpCode: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
     proofId: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,100}$")] | None = None
+    smartPin: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")] | None = None
+    challengeId: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")] | None = None
+
+    @model_validator(mode="after")
+    def paired_smart_fields(self):
+        if (self.smartPin is None) != (self.challengeId is None):
+            raise ValueError("Incomplete Smart OTP confirmation")
+        return self
+
+
+class EnrollSmartOtp(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pin: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+    legacyOtp: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")] | None = None
+
+
+class ActivateSmartOtp(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enrollmentId: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
+    otpCode: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+
+
+class ReplaceSmartOtp(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pin: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+    requestId: RequestId
+
+
+class VerifySmartOtpReplacement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    otpCode: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+    selfie: Annotated[str, StringConstraints(min_length=1, max_length=2796204)]
 
 
 EnrollmentVersion = Annotated[str, StringConstraints(pattern=r"^(?:[a-f0-9]{32}|legacy)$")]
@@ -83,6 +115,20 @@ class ActivateTotp(BaseModel):
 KycId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,128}$")]
 KycVersion = Annotated[int, Field(strict=True, ge=0)]
 KycImage = Annotated[str, StringConstraints(min_length=1, max_length=2796204)]
+KycChallengeId = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
+KycPoseFrame = Annotated[str, StringConstraints(min_length=1, max_length=349528)]
+
+
+class KycChallengeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: KycVersion
+
+
+class KycRenewal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: KycVersion
+    requestId: RequestId
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=250)]
 
 
 class KycSubmission(BaseModel):
@@ -90,6 +136,8 @@ class KycSubmission(BaseModel):
     version: KycVersion
     reference: KycImage
     selfie: KycImage
+    challengeId: KycChallengeId | None = None
+    poseFrames: Annotated[list[KycPoseFrame], Field(min_length=4, max_length=4)] | None = None
 
 
 class KycReview(BaseModel):

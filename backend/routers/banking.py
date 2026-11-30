@@ -7,12 +7,13 @@ from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, Request, Header, Query, HTTPException
 from typing import Annotated
 from backend.schemas import InternalTransfer, ExternalTransfer, RequestId, ActivateTotp, ConfirmOperation, EnrollTotp
+from backend.schemas import ActivateSmartOtp, EnrollSmartOtp, ReplaceSmartOtp, VerifySmartOtpReplacement
 from backend.schemas import AccountResponse, AccountListResponse, ErrorResponse
 from backend.schemas import CashOperation, SavingsOpen, SavingsClose, SavingsPolicy
 from backend.schemas import BillPayment, PhoneTopup, MoviePurchase
 from pydantic import Field
 from backend.services import account_service as products
-from backend.schemas import KycId, KycReview, KycSelfie, KycSubmission
+from backend.schemas import KycChallengeRequest, KycId, KycReview, KycSelfie, KycSubmission, KycRenewal
 from backend import security
 from backend.services import kyc_service as kyc
 from backend.services import transaction_service as operations
@@ -99,6 +100,38 @@ def throttle(request, user, action):
     )
 
 
+@money.get("/security/smart-otp")
+def smart_otp_status(request: Request, user=Depends(principal)):
+    require_customer(user)
+    return security.smart_status(request.app.state.db, user["uid"])
+
+
+@money.post("/security/smart-otp/enroll")
+def enroll_smart_otp(body: EnrollSmartOtp, request: Request, user=Depends(principal)):
+    throttle(request, user, "smart-otp-enroll")
+    return security.enroll_smart_otp(request.app.state.db, user, body.pin, body.legacyOtp)
+
+
+@money.post("/security/smart-otp/activate")
+def activate_smart_otp(body: ActivateSmartOtp, request: Request, user=Depends(principal)):
+    throttle(request, user, "smart-otp-activate")
+    return security.activate_smart_otp(request.app.state.db, user, body.enrollmentId, body.otpCode)
+
+
+@money.post("/security/smart-otp/replace")
+def replace_smart_otp(body: ReplaceSmartOtp, request: Request, user=Depends(principal)):
+    throttle(request, user, "smart-otp-replace")
+    return security.start_smart_replacement(request.app.state.db, user, body.pin, body.requestId)
+
+
+@money.post("/security/smart-otp/replace/{replacement_id}/verify")
+async def verify_smart_replacement(replacement_id: KycId, request: Request, user=Depends(principal)):
+    await run_in_threadpool(throttle, request, user, "smart-otp-replace-proof")
+    body = await image_payload(request, VerifySmartOtpReplacement, kyc.MAX_BODY)
+    return await run_in_threadpool(security.finish_smart_replacement,
+                                  request.app.state.db, user, replacement_id, body)
+
+
 @money.get("/security/totp")
 def totp_status(request: Request, user=Depends(principal)):
     if user["role"] != "CUSTOMER":
@@ -108,12 +141,16 @@ def totp_status(request: Request, user=Depends(principal)):
 
 @money.post("/security/totp/enroll")
 def totp_enroll(request: Request, body: EnrollTotp | None = None, user=Depends(principal)):
+    if security.smart_otp_required(user["uid"]):
+        raise HTTPException(403, "SMART_OTP_REQUIRED")
     throttle(request, user, "enroll")
     return security.enroll_totp(request.app.state.db, user, body.replaceVersion if body else None)
 
 
 @money.post("/security/totp/activate")
 def totp_activate(body: ActivateTotp, request: Request, user=Depends(principal)):
+    if security.smart_otp_required(user["uid"]):
+        raise HTTPException(403, "SMART_OTP_REQUIRED")
     throttle(request, user, "otp")
     return security.activate_totp(request.app.state.db, user, body.otpCode, body.enrollmentVersion)
 
@@ -143,6 +180,20 @@ def kyc_status(request: Request, user=Depends(principal)):
     return kyc.status(request.app.state.db, user["uid"])
 
 
+@money.post("/kyc/liveness/challenges")
+def kyc_challenge(body: KycChallengeRequest, request: Request, user=Depends(principal)):
+    require_customer(user)
+    throttle(request, user, "kyc-challenge")
+    return kyc.start_challenge(request.app.state.db, user["uid"], user["uid"], body.version)
+
+
+@money.post("/kyc/renew")
+def kyc_renew(body: KycRenewal, request: Request, user=Depends(principal)):
+    security.require_recent(user)
+    throttle(request, user, "kyc-renew")
+    return kyc.renew(request.app.state.db, user["uid"], body)
+
+
 @money.post(
     "/kyc",
     openapi_extra={
@@ -155,7 +206,7 @@ def kyc_status(request: Request, user=Depends(principal)):
 async def kyc_submit(request: Request, user=Depends(principal)):
     require_customer(user)
     await run_in_threadpool(throttle, request, user, "kyc-submit")
-    body = await image_payload(request, KycSubmission, kyc.MAX_BODY)
+    body = await image_payload(request, KycSubmission, kyc.submission_limit())
     return await run_in_threadpool(kyc.submit, request.app.state.db, user["uid"], user["uid"], body)
 
 
@@ -169,6 +220,12 @@ def assisted_status(uid: KycId, request: Request, user=Depends(officer)):
     return kyc.status(request.app.state.db, uid)
 
 
+@money.post("/officer/kyc/customers/{uid}/liveness/challenges")
+def assisted_challenge(uid: KycId, body: KycChallengeRequest, request: Request, user=Depends(officer)):
+    throttle(request, user, "kyc-challenge")
+    return kyc.start_challenge(request.app.state.db, user["uid"], uid, body.version)
+
+
 @money.post(
     "/officer/kyc/customers/{uid}",
     openapi_extra={
@@ -180,7 +237,7 @@ def assisted_status(uid: KycId, request: Request, user=Depends(officer)):
 )
 async def assisted_submit(uid: KycId, request: Request, user=Depends(officer)):
     await run_in_threadpool(throttle, request, user, "kyc-submit")
-    body = await image_payload(request, KycSubmission, kyc.MAX_BODY)
+    body = await image_payload(request, KycSubmission, kyc.submission_limit())
     return await run_in_threadpool(kyc.submit, request.app.state.db, user["uid"], uid, body)
 
 
@@ -220,6 +277,13 @@ async def biometric_proof(operation_id: KycId, request: Request, user=Depends(pr
     )
 
 
+@money.post("/operations/{operation_id}/smart-otp/challenge")
+def issue_smart_otp(operation_id: KycId, request: Request, user=Depends(principal)):
+    require_customer(user)
+    throttle(request, user, "smart-otp-challenge")
+    return operations.smart_otp_challenge(request.app.state.db, user["uid"], operation_id)
+
+
 @money.post("/operations/{operation_id}/confirm")
 def confirm_operation(
     operation_id: str, body: ConfirmOperation, request: Request, user=Depends(principal)
@@ -231,6 +295,8 @@ def confirm_operation(
         operation_id,
         body.otpCode,
         body.proofId,
+            smart_pin=body.smartPin,
+            challenge_id=body.challengeId,
     )
 
 

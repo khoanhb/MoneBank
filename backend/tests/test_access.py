@@ -29,7 +29,7 @@ def test_me_uses_database_role_and_verified_uid(emulator, identities):
         "uid": "test-customer",
         "role": "CUSTOMER",
         "status": "ACTIVE",
-        "displayName": "Người dùng thử customer",
+        "displayName": "Nguyễn Minh An",
         "phone": "+84900000001",
     }
     assert response.headers["Cache-Control"] == "no-store"

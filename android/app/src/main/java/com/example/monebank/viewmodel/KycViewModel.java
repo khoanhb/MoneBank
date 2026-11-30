@@ -50,6 +50,33 @@ public final class KycViewModel extends ViewModel {
     private File capture;
     private int captureKind;
     private int pickerKind = SELFIE;
+    private Challenge capturedChallenge;
+    private byte[][] poseFrames;
+
+    public static final class Challenge {
+        public final String id;
+        public final String first;
+        public final String second;
+        public final long deadline;
+        private final int selection;
+        private final long generation;
+
+        private Challenge(JSONObject data, int selection, long generation) throws JSONException {
+            id = data.getString("challengeId");
+            JSONArray directions = data.getJSONArray("directions");
+            first = directions.getString(0);
+            second = directions.getString(1);
+            int lifetime = data.getInt("expiresInSeconds");
+            if (!id.matches("[a-f0-9]{32}") || directions.length() != 2 ||
+                    !first.matches("LEFT|RIGHT|UP|DOWN") || !second.matches("LEFT|RIGHT|UP|DOWN") ||
+                    first.equals(second) || lifetime <= 0 || lifetime > 90) {
+                throw new JSONException("Invalid challenge");
+            }
+            deadline = android.os.SystemClock.elapsedRealtime() + lifetime * 1000L;
+            this.selection = selection;
+            this.generation = generation;
+        }
+    }
 
     private final Observer<AuthRepository.State> sessionObserver = state -> {
         busy.setValue(false);
@@ -116,7 +143,84 @@ public final class KycViewModel extends ViewModel {
     public boolean canUpload() {
         KycCase current = selected.getValue();
         return current != null && current.canSubmit() && photos[REFERENCE] != null &&
-                photos[SELFIE] != null;
+                photos[SELFIE] != null && (!current.livenessRequired || challengeCurrent(capturedChallenge));
+    }
+
+    private boolean challengeCurrent(Challenge challenge) {
+        return challenge != null && challenge.selection == selection
+                && session.bankCurrent(challenge.generation)
+                && android.os.SystemClock.elapsedRealtime() < challenge.deadline;
+    }
+
+    public void startLiveness(java.util.function.Consumer<Challenge> openCamera) {
+        KycCase current = selected.getValue();
+        if (current == null || !current.canSubmit() || !current.livenessRequired
+                || Boolean.TRUE.equals(busy.getValue())) return;
+        if (photos[REFERENCE] == null) {
+            error.setValue("KYC_LIVENESS_REFERENCE_FIRST");
+            return;
+        }
+        capturedChallenge = null;
+        poseFrames = null;
+        photos[SELFIE] = null;
+        Bitmap[] updated = previews.getValue().clone();
+        updated[SELFIE] = null;
+        previews.setValue(updated);
+        final int ticket = selection;
+        final long generation = session.bankGeneration();
+        try {
+            request("POST", customerPath() + "/liveness/challenges",
+                    new JSONObject().put("version", current.version), data -> {
+                        try {
+                            openCamera.accept(new Challenge(data, ticket, generation));
+                        } catch (JSONException failure) {
+                            error.setValue("KYC_LIVENESS_UNAVAILABLE");
+                        }
+                    });
+        } catch (JSONException failure) {
+            error.setValue("INVALID_REQUEST");
+        }
+    }
+
+    public void completeLiveness(Challenge challenge, byte[][] frames, byte[] selfie, Bitmap thumbnail) {
+        if (!challengeCurrent(challenge)) {
+            thumbnail.recycle();
+            error.setValue("KYC_LIVENESS_EXPIRED");
+            return;
+        }
+        capturedChallenge = challenge;
+        poseFrames = frames;
+        photos[SELFIE] = selfie;
+        Bitmap[] updated = previews.getValue().clone();
+        updated[SELFIE] = thumbnail;
+        previews.setValue(updated);
+    }
+
+    public void transactionSelfie(byte[] data) {
+        readPhoto(SELFIE, () -> new java.io.ByteArrayInputStream(data), null);
+    }
+
+    private String renewalRequestId;
+    private int renewalVersion = -1;
+    private String renewalReason;
+
+    public void renew(String reason) {
+        KycCase current = selected.getValue();
+        if (current == null || !"APPROVED".equals(current.status) || isAssisting()
+                || Boolean.TRUE.equals(busy.getValue())) return;
+        if (renewalRequestId == null || renewalVersion != current.version || !reason.equals(renewalReason)) {
+            renewalRequestId = java.util.UUID.randomUUID().toString();
+            renewalVersion = current.version;
+            renewalReason = reason;
+        }
+        try {
+            request("POST", "/kyc/renew", new JSONObject().put("version", current.version)
+                    .put("requestId", renewalRequestId).put("reason", reason), data -> {
+                clearPhotos();
+                selected.setValue(new KycCase(data));
+                renewalRequestId = null;
+            });
+        } catch (JSONException failure) { error.setValue("INVALID_REQUEST"); }
     }
 
     public void proof(String operationId, java.util.function.Consumer<JSONObject> success) {
@@ -130,11 +234,19 @@ public final class KycViewModel extends ViewModel {
     }
 
     public void submit() {
-        if (!canUpload()) return;
+        if (!canUpload()) {
+            if (capturedChallenge != null) error.setValue("KYC_LIVENESS_EXPIRED");
+            return;
+        }
         try {
             JSONObject body = new JSONObject().put("version", selected.getValue().version)
                     .put("reference", Base64.encodeToString(photos[REFERENCE], Base64.NO_WRAP))
                     .put("selfie", Base64.encodeToString(photos[SELFIE], Base64.NO_WRAP));
+            if (selected.getValue().livenessRequired) {
+                JSONArray frames = new JSONArray();
+                for (byte[] frame : poseFrames) frames.put(Base64.encodeToString(frame, Base64.NO_WRAP));
+                body.put("challengeId", capturedChallenge.id).put("poseFrames", frames);
+            }
             request("POST", customerPath(), body, data -> {
                 clearPhotos();
                 selected.setValue(new KycCase(data));
@@ -227,14 +339,30 @@ public final class KycViewModel extends ViewModel {
         Tasks.call(io, () -> {
             try (InputStream input = source.open(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                 if (input == null) throw new IOException("KYC_IMAGE_INVALID");
+                int inputLimit = temporary == null ? MAX_IMAGE : 32 * 1024 * 1024;
                 byte[] buffer = new byte[8192];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
-                    if (output.size() + count > MAX_IMAGE) throw new IOException("KYC_IMAGE_SIZE");
+                    if (output.size() + count > inputLimit) throw new IOException("KYC_IMAGE_SIZE");
                     output.write(buffer, 0, count);
                 }
                 byte[] data = output.toByteArray();
-                return new Photo(data, preview(data));
+                if (temporary == null) return new Photo(data, preview(data));
+                Bitmap image = decodePreview(data, 100_000_000L, 1280);
+                try (ByteArrayOutputStream normalized = new ByteArrayOutputStream()) {
+                    if (!image.compress(Bitmap.CompressFormat.JPEG, 90, normalized))
+                        throw new IOException("KYC_IMAGE_INVALID");
+                    if (normalized.size() > MAX_IMAGE) {
+                        normalized.reset();
+                        if (!image.compress(Bitmap.CompressFormat.JPEG, 70, normalized))
+                            throw new IOException("KYC_IMAGE_INVALID");
+                    }
+                    if (normalized.size() > MAX_IMAGE) throw new IOException("KYC_IMAGE_SIZE");
+                    return new Photo(normalized.toByteArray(), image);
+                } catch (IOException failure) {
+                    image.recycle();
+                    throw failure;
+                }
             } finally {
                 if (temporary != null) temporary.delete();
             }
@@ -256,17 +384,21 @@ public final class KycViewModel extends ViewModel {
     }
 
     private static Bitmap preview(byte[] data) throws IOException {
+        return decodePreview(data, 16_000_000L, 640);
+    }
+
+    private static Bitmap decodePreview(byte[] data, long maxPixels, int maxEdge) throws IOException {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(data, 0, data.length, options);
         if (!"image/jpeg".equals(options.outMimeType) && !"image/png".equals(options.outMimeType))
             throw new IOException("KYC_IMAGE_TYPE");
         if (Math.min(options.outWidth, options.outHeight) < 64 ||
-                (long) options.outWidth * options.outHeight > 16_000_000L)
+                (long) options.outWidth * options.outHeight > maxPixels)
             throw new IOException("KYC_IMAGE_INVALID");
         options.inJustDecodeBounds = false;
         options.inSampleSize = 1;
-        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 640)
+        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > maxEdge)
             options.inSampleSize *= 2;
         Bitmap result = BitmapFactory.decodeByteArray(data, 0, data.length, options);
         if (result == null) throw new IOException("KYC_IMAGE_INVALID");
@@ -319,6 +451,8 @@ public final class KycViewModel extends ViewModel {
     }
 
     private void clearPhotos() {
+        capturedChallenge = null;
+        poseFrames = null;
         photos[REFERENCE] = null;
         photos[SELFIE] = null;
         previews.setValue(new Bitmap[2]);
@@ -326,6 +460,9 @@ public final class KycViewModel extends ViewModel {
 
     private void clearSelection() {
         selection++;
+        renewalRequestId = null;
+        renewalVersion = -1;
+        renewalReason = null;
         assistedUid = null;
         discardCapture();
         clearPhotos();

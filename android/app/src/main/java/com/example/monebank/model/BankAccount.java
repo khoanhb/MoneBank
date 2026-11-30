@@ -65,40 +65,13 @@ public final class BankAccount {
                 .append("\nChính sách v").append(product.optLong("policyVersion"))
                 .append("\nTất toán trước hạn: ").append(percent(product.optLong("earlyRateBps"))).append(" trên toàn bộ số ngày thực gửi.")
                 .append("\nLãi dự kiến cả kỳ: ").append(com.example.monebank.common.MoneyFormatter.vnd(product.optLong("projectedInterestVnd")))
-                .append("\nLãi đã hạch toán: ").append(com.example.monebank.common.MoneyFormatter.vnd(product.optLong("postedInterestVnd")))
-                .append("\nDự kiến theo tháng (không nhập gốc; làm tròn từng dòng có thể lệch tổng cả kỳ):");
-            org.json.JSONArray months = product.optJSONArray("monthlyInterest");
-            if (months != null) for (int i = 0; i < months.length(); i++) {
-                JSONObject row = months.optJSONObject(i);
-                text.append("\n").append(row.optString("month")).append(" · ").append(row.optInt("days")).append(" ngày · ")
-                    .append(com.example.monebank.common.MoneyFormatter.vnd(row.optLong("projectedInterestVnd")));
-            }
-            org.json.JSONArray posted = product.optJSONArray("interestPostings");
-            if (posted != null) for (int i = 0; i < posted.length(); i++) {
-                JSONObject row = posted.optJSONObject(i);
-                text.append("\nĐã hạch toán ").append(row.optString("month")).append(": ")
-                    .append(com.example.monebank.common.MoneyFormatter.vnd(row.optLong("postedInterestVnd")));
-            }
+                .append("\nLãi đã hạch toán: ").append(com.example.monebank.common.MoneyFormatter.vnd(product.optLong("postedInterestVnd")));
         } else {
             text.append("Khoản vay mô phỏng · Không phải tiền khả dụng\nDư nợ: ")
                 .append(com.example.monebank.common.MoneyFormatter.vnd(product.optLong("outstandingVnd")))
                 .append("\nLãi suất: ").append(percent(product.optLong("rateBps")))
                 .append("\nLịch: ").append("FORTNIGHTLY".equals(product.optString("cadence")) ? "Mỗi 14 ngày" : "Hàng tháng, neo ngày mở/cuối tháng")
                 .append("\nGốc chia đều xuống đồng, dư vào kỳ cuối. Lãi trên dư nợ đầu kỳ.");
-            org.json.JSONArray rows = product.optJSONArray("installments");
-            boolean next = false;
-            if (rows != null) for (int i = 0; i < rows.length(); i++) {
-                JSONObject row = rows.optJSONObject(i);
-                if (!next && !"PAID".equals(row.optString("status"))) {
-                    text.append("\nKỳ chưa trả gần nhất: ").append(row.optString("dueOn")).append(" · ")
-                        .append(com.example.monebank.common.MoneyFormatter.vnd(row.optLong("totalVnd")));
-                    next = true;
-                }
-                text.append("\nKỳ ").append(row.optInt("sequence")).append(" · ").append(row.optString("dueOn"))
-                    .append("\nGốc ").append(com.example.monebank.common.MoneyFormatter.vnd(row.optLong("principalVnd")))
-                    .append(" + lãi ").append(com.example.monebank.common.MoneyFormatter.vnd(row.optLong("interestVnd")))
-                    .append(" = ").append(com.example.monebank.common.MoneyFormatter.vnd(row.optLong("totalVnd")));
-            }
         }
         return text.append("\nLãi = gốc hoặc dư nợ đầu kỳ × lãi suất năm × số ngày thực tế / 365. Làm tròn đến đồng, từ 0,5 làm tròn lên. Chính sách demo, chưa hỗ trợ rút một phần/trả nợ trước hạn.").toString();
     }

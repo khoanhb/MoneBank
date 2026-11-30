@@ -15,6 +15,107 @@ import org.json.JSONObject;
 public final class BankRepository {
     private final AuthRepository session;
 
+    private static java.security.KeyStore deviceKeys() throws Exception {
+        java.security.KeyStore store = java.security.KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        return store;
+    }
+
+    private static android.content.SharedPreferences keyMetadata() {
+        return com.google.firebase.FirebaseApp.getInstance().getApplicationContext()
+                .getSharedPreferences("smart-device-keys", android.content.Context.MODE_PRIVATE);
+    }
+
+    private static String activeAlias(String uid) {
+        return keyMetadata().getString(uid + ":alias", "monebank-smart-otp:" + uid);
+    }
+
+    public static boolean hasSmartOtpKey(String uid) {
+        if (uid == null) return false;
+        try {
+            return deviceKeys().containsAlias(activeAlias(uid));
+        } catch (Exception failure) {
+            return false;
+        }
+    }
+
+    public static boolean hasSmartOtpKey(String uid, String enrollmentId) {
+        return hasSmartOtpKey(uid) && enrollmentId != null && !enrollmentId.isEmpty()
+                && enrollmentId.equals(keyMetadata().getString(uid + ":version", ""));
+    }
+
+    public static void storeSmartOtpKey(String uid, String secret) throws Exception {
+        importSmartOtpKey("monebank-smart-otp:" + uid, secret);
+        if (!keyMetadata().edit().putString(uid + ":alias", "monebank-smart-otp:" + uid).commit())
+            throw new java.io.IOException("Device metadata unavailable");
+    }
+
+    public static void storePendingSmartOtpKey(String uid, String id, String secret) throws Exception {
+        if (!id.matches("[a-f0-9]{32}")) throw new IllegalArgumentException("Invalid enrollment");
+        importSmartOtpKey("monebank-smart-otp:" + uid + ":" + id, secret);
+    }
+
+    public static void activatePendingSmartOtpKey(String uid, String id) throws Exception {
+        String alias = "monebank-smart-otp:" + uid + ":" + id;
+        if (!deviceKeys().containsAlias(alias)) throw new IllegalStateException("Missing pending key");
+        if (!keyMetadata().edit().putString(uid + ":alias", alias).putString(uid + ":version", id).commit())
+            throw new java.io.IOException("Device metadata unavailable");
+    }
+
+    public static void recoverSmartOtpKey(String uid, String id) throws Exception {
+        if (id != null && id.matches("[a-f0-9]{32}")
+                && deviceKeys().containsAlias("monebank-smart-otp:" + uid + ":" + id))
+            activatePendingSmartOtpKey(uid, id);
+    }
+
+    public static void saveSmartOtpMove(String uid, String id) throws Exception {
+        if (!keyMetadata().edit().putString(uid + ":pending-move", id).commit())
+            throw new java.io.IOException("Device metadata unavailable");
+    }
+
+    public static String pendingSmartOtpMove(String uid) {
+        return keyMetadata().getString(uid + ":pending-move", null);
+    }
+
+    public static void clearSmartOtpMove(String uid) {
+        keyMetadata().edit().remove(uid + ":pending-move").commit();
+    }
+
+    private static void importSmartOtpKey(String alias, String secret) throws Exception {
+        if (!secret.matches("[a-f0-9]{64}")) throw new IllegalArgumentException("Invalid device key");
+        byte[] bytes = new byte[32];
+        for (int i = 0; i < bytes.length; i++) {
+            bytes[i] = (byte) Integer.parseInt(secret.substring(i * 2, i * 2 + 2), 16);
+        }
+        try {
+            var key = new javax.crypto.spec.SecretKeySpec(bytes, "HmacSHA256");
+            var protection = new android.security.keystore.KeyProtection.Builder(
+                    android.security.keystore.KeyProperties.PURPOSE_SIGN)
+                    .setDigests(android.security.keystore.KeyProperties.DIGEST_SHA256).build();
+            deviceKeys().setEntry(alias,
+                    new java.security.KeyStore.SecretKeyEntry(key), protection);
+        } finally {
+            java.util.Arrays.fill(bytes, (byte) 0);
+        }
+    }
+
+    public static String smartOtp(String uid, String message) throws Exception {
+        return signSmartOtp(activeAlias(uid), message);
+    }
+
+    public static String pendingSmartOtp(String uid, String id, String message) throws Exception {
+        return signSmartOtp("monebank-smart-otp:" + uid + ":" + id, message);
+    }
+
+    private static String signSmartOtp(String alias, String message) throws Exception {
+        var key = deviceKeys().getKey(alias, null);
+        var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(key);
+        byte[] tag = mac.doFinal(message.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        long number = Integer.toUnsignedLong(java.nio.ByteBuffer.wrap(tag).getInt());
+        return String.format(java.util.Locale.ROOT, "%06d", number % 1_000_000);
+    }
+
     public BankRepository() {
         this(AuthRepository.getInstance());
     }

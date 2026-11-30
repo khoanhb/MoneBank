@@ -1,17 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="?attr/mbSurface">
-    <TextView android:id="@+id/tvLocation" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="8dp" android:textColor="?attr/mbTextPrimary" android:accessibilityLiveRegion="polite" />
+    <TextView android:id="@+id/tvLocation" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="@dimen/page_padding" android:paddingVertical="@dimen/space_8"
+        android:textAppearance="@style/Text.MoneBank.Label" android:accessibilityLiveRegion="polite" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-        <Button android:id="@+id/btnLocation" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/map_location" />
-        <Button android:id="@+id/btnSearch" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/map_search" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnLocation" style="@style/Widget.MoneBank.Outlined"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/space_8" android:minHeight="48dp" android:text="@string/map_location" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnSearch" style="@style/Widget.MoneBank.Button"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/space_8" android:minHeight="48dp" android:text="@string/map_search" />
     </LinearLayout>
     <org.maplibre.android.maps.MapView android:id="@+id/mapView" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="150dp" />
     <TextView android:id="@+id/tvCredit" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="@string/map_credit" android:textSize="12sp" android:textColor="#FF000000" android:background="#FFFFFFFF" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="4dp" android:text="@string/map_network" android:textSize="12sp" android:textColor="?attr/mbTextSecondary" />
-    <TextView android:id="@+id/tvStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="6dp" android:textColor="?attr/mbTextPrimary" android:accessibilityLiveRegion="polite" />
-    <ScrollView android:layout_width="match_parent" android:layout_height="100dp"><LinearLayout android:id="@+id/branchList" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" /></ScrollView>
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.75"
+        android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingHorizontal="@dimen/page_padding">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:paddingVertical="@dimen/space_8" android:text="@string/map_network"
+                android:textAppearance="@style/Text.MoneBank.Label" />
+            <TextView android:id="@+id/tvStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:paddingBottom="@dimen/space_8" android:textAppearance="@style/Text.MoneBank.Body"
+                android:accessibilityLiveRegion="polite" />
+            <LinearLayout android:id="@+id/branchList" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical" />
+        </LinearLayout>
+    </ScrollView>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-        <Button android:id="@+id/btnReload" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/map_reload" />
-        <Button android:id="@+id/btnSettings" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/map_settings" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnReload" style="@style/Widget.MoneBank.TextButton"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/map_reload" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnSettings" style="@style/Widget.MoneBank.TextButton"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/map_settings" />
     </LinearLayout>
 </LinearLayout>

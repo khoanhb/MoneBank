@@ -48,6 +48,15 @@ public final class MoneyOperation {
             case "MOVIE_SOLD_OUT_OR_STARTED": return "Suất phim đã bắt đầu hoặc không đủ vé. Chưa thanh toán.";
             case "CATALOG_UNAVAILABLE": return "Dịch vụ hoặc mệnh giá không còn được bán.";
             case "VNPAY_NOT_AVAILABLE": return "VNPay chưa sẵn sàng. Chưa tạo đơn hoặc trừ tiền.";
+            case "SMART_OTP_REQUIRED":
+            case "SMART_OTP_NOT_ACTIVE":
+                return "Hãy dùng điện thoại đã kích hoạt Smart OTP.";
+            case "SMART_OTP_CHALLENGE_EXPIRED":
+                return "Phiên xác thực đã hết hạn. Vui lòng xác nhận lại.";
+            case "SMART_OTP_LOCKED":
+                return "Smart OTP tạm khóa. Vui lòng thử lại sau.";
+            case "SMART_OTP_INVALID":
+                return "PIN hoặc thông tin xác thực thiết bị không hợp lệ.";
             case "OTP_INVALID_OR_REPLAYED":
                 return "Mã không hợp lệ hoặc đã dùng. Chờ mã mới từ ứng dụng xác thực.";
             case "TOTP_LOCKED":

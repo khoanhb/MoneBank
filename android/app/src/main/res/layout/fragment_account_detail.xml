@@ -163,12 +163,17 @@
                         android:textAppearance="@style/Text.MoneBank.Section"
                         android:text="@string/product_heading" />
 
+                <TextView android:id="@+id/nextPayment" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:textAppearance="@style/Text.MoneBank.Section"
+                        android:layout_marginTop="12dp" android:visibility="gone" />
                 <TextView
                         android:id="@+id/tvProduct"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:textAppearance="@style/Text.MoneBank.Body"
                         android:layout_marginTop="@dimen/space_12" />
+                <LinearLayout android:id="@+id/scheduleRows" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:orientation="vertical" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

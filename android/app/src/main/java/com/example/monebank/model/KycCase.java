@@ -9,6 +9,7 @@ public final class KycCase {
     public final String reason;
     public final String match;
     public final int version;
+    public final boolean livenessRequired;
 
     public KycCase(JSONObject data) {
         id = data.optString("caseId");
@@ -17,6 +18,7 @@ public final class KycCase {
         reason = data.optString("reason");
         match = data.optString("match");
         version = data.optInt("version", -1);
+        livenessRequired = data.optBoolean("livenessRequired");
     }
 
     public boolean canSubmit() {

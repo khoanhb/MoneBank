@@ -105,13 +105,12 @@ public final class MapViewModel extends ViewModel {
                 failure = reasons.contains("QUOTA") ? " Đã hết hạn mức, dừng tra cứu."
                         : reasons.contains("TIMEOUT") ? " Dịch vụ định tuyến quá thời gian chờ."
                         : reasons.contains("PROVIDER_AUTH") ? " Dịch vụ định tuyến chưa chấp nhận cấu hình máy chủ."
-                        : " Có điểm đến thiếu tuyến hoặc chưa xác minh đường ngắn nhất, điểm nối vào đường.";
+                        : "";
             }
-            message.setValue((complete ? "Gần nhất theo dữ liệu đường đi bộ của dịch vụ định tuyến. " : "Kết quả một phần: chưa xác định gần nhất toàn tập/cổng vào. ")
-                    + task.getResult().optInt("comparedCount") + "/" + task.getResult().optInt("publishedCount")
-                    + " tuyến; " + task.getResult().optInt("providerCalls") + " lượt tra cứu"
-                    + (task.getResult().optBoolean("cached") ? " (kết quả lưu tạm)." : ".")
-                    + destination + failure + " Kiểm biển báo và quyền đi qua thực tế.");
+            String count = task.getResult().optInt("comparedCount") + "/" + task.getResult().optInt("publishedCount") + " tuyến";
+            String summary = complete ? "Đủ " + count : "Kết quả một phần · " + count + ". Chưa xác định gần nhất.";
+            message.setValue(summary + (task.getResult().optBoolean("cached") ? " (đã lưu tạm)" : "")
+                    + "\n" + destination.trim() + failure);
         });
     }
     public void suspendRequests() { routeTicket++; busy.setValue(false); }

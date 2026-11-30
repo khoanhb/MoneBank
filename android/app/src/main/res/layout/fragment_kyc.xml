@@ -38,6 +38,13 @@
                 android:minHeight="48dp"
                 android:text="@string/action_refresh" />
         <com.google.android.material.button.MaterialButton
+                android:id="@+id/renewKyc"
+                style="@style/Widget.MoneBank.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/kyc_renew"
+                android:visibility="gone" />
+        <com.google.android.material.button.MaterialButton
                 android:id="@+id/backToQueue"
                 style="@style/Widget.MoneBank.Outlined"
                 android:layout_width="match_parent"
@@ -68,10 +75,16 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
 
+        <TextView android:id="@+id/referenceTitle" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_16"
+                android:textAppearance="@style/Text.MoneBank.Section" android:text="@string/kyc_reference"
+                android:visibility="gone" />
         <ImageView
                 android:id="@+id/reference"
                 android:layout_width="match_parent"
-                android:layout_height="180dp"
+                android:layout_height="144dp"
+                android:layout_marginTop="@dimen/space_12"
+                android:background="?attr/mbSurfaceSoft"
                 android:contentDescription="@string/kyc_reference"
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
@@ -89,10 +102,16 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:text="@string/kyc_capture_reference" />
+        <TextView android:id="@+id/selfieTitle" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_16"
+                android:textAppearance="@style/Text.MoneBank.Section" android:text="@string/kyc_selfie"
+                android:visibility="gone" />
         <ImageView
                 android:id="@+id/selfie"
                 android:layout_width="match_parent"
-                android:layout_height="180dp"
+                android:layout_height="144dp"
+                android:layout_marginTop="@dimen/space_12"
+                android:background="?attr/mbSurfaceSoft"
                 android:contentDescription="@string/kyc_selfie"
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
@@ -112,9 +131,10 @@
                 android:text="@string/kyc_capture_selfie" />
         <com.google.android.material.button.MaterialButton
                 android:id="@+id/submit"
-                style="@style/Widget.MoneBank.Outlined"
+                style="@style/Widget.MoneBank.Button"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_12"
                 android:minHeight="48dp"
                 android:text="@string/kyc_submit" />
         <com.google.android.material.button.MaterialButton
@@ -136,17 +156,20 @@
                 android:importantForAutofill="no" />
         <com.google.android.material.button.MaterialButton
                 android:id="@+id/approve"
-                style="@style/Widget.MoneBank.Outlined"
+                style="@style/Widget.MoneBank.Button"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_12"
                 android:minHeight="48dp"
                 android:text="@string/kyc_approve" />
         <com.google.android.material.button.MaterialButton
                 android:id="@+id/reject"
-                style="@style/Widget.MoneBank.Outlined"
+                style="@style/Widget.MoneBank.TextButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_12"
                 android:minHeight="48dp"
+                android:textColor="?attr/mbError"
                 android:text="@string/kyc_reject" />
     </LinearLayout>
 </ScrollView>

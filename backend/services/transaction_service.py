@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
@@ -378,7 +379,34 @@ def finish_external(db, job, receipt):
     return commit_transaction(db, commit)
 
 
-def confirm(db, uid, oid, code, proof_id=None):
+def smart_otp_challenge(db, uid, oid):
+    security.require_smart_otp(uid)
+    ref = db.collection("operations").document(oid)
+    challenge_ref = ref.collection("authorization").document("smartOtp")
+    factor_ref = db.collection("securityFactors").document(uid)
+    challenge_id = uuid4().hex
+
+    @firestore.transactional
+    def issue(tx):
+        op = owned_operation(ref.get(transaction=tx), uid)
+        factor = factor_ref.get(transaction=tx).to_dict() or {}
+        stamp = now()
+        if op["state"] != "AWAITING_AUTH" or op["expiresAt"] <= stamp:
+            raise HTTPException(409, "OPERATION_NOT_AWAITING_AUTH")
+        if factor.get("method") != "SMART_OTP" or not factor.get("confirmed"):
+            raise HTTPException(403, "SMART_OTP_NOT_ACTIVE")
+        if factor.get("lockedUntil") and factor["lockedUntil"] > stamp:
+            raise HTTPException(429, "SMART_OTP_LOCKED")
+        message = "confirm:" + digest([uid, oid, op["payloadHash"], challenge_id])
+        expires = min(op["expiresAt"], stamp + timedelta(seconds=90))
+        tx.set(challenge_ref, dict(id=challenge_id, enrollmentId=factor["enrollmentVersion"],
+                                  expiresAt=expires))
+        return {"challengeId": challenge_id, "message": message, "expiresAt": expires}
+
+    return commit_transaction(db, issue)
+
+
+def confirm(db, uid, oid, code, proof_id=None, *, smart_pin=None, challenge_id=None):
     ref = db.collection("operations").document(oid)
     factor_ref = db.collection("securityFactors").document(uid)
 
@@ -389,6 +417,9 @@ def confirm(db, uid, oid, code, proof_id=None):
             return op, None
         profile = db.collection("users").document(uid).get(transaction=tx).to_dict() or {}
         factor = factor_ref.get(transaction=tx).to_dict() or {}
+        smart = factor.get("method") == "SMART_OTP"
+        challenge_ref = ref.collection("authorization").document("smartOtp") if smart else None
+        challenge = (challenge_ref.get(transaction=tx).to_dict() or {}) if smart else {}
         proof_ref = db.collection("biometricProofs").document(proof_id) if proof_id else None
         proof = proof_ref.get(transaction=tx).to_dict() if proof_ref else None
         stamp = now()
@@ -423,26 +454,44 @@ def confirm(db, uid, oid, code, proof_id=None):
         except HTTPException as error:
             return reject(error.detail)
         # All context/contract/policy/account reads are complete before any possible write.
+        if smart and not security.smart_otp_enabled(uid):
+            return op, (403, "SMART_OTP_DISABLED")
+        if not smart and security.smart_otp_required(uid):
+            return op, (403, "SMART_OTP_REQUIRED")
+        if smart != (smart_pin is not None and challenge_id is not None):
+            return op, (403, "SMART_OTP_REQUIRED" if smart else "SMART_OTP_NOT_ACTIVE")
         if not factor.get("confirmed"):
-            return op, (403, "TOTP_NOT_ACTIVE")
+            return op, (403, "SMART_OTP_NOT_ACTIVE" if smart else "TOTP_NOT_ACTIVE")
         if factor.get("lockedUntil") and factor["lockedUntil"] > stamp:
-            return op, (429, "TOTP_LOCKED")
+            return op, (429, "SMART_OTP_LOCKED" if smart else "TOTP_LOCKED")
         if context["amount"] > 10_000_000 and not valid_proof(proof, op, uid, profile.get("kycVersion"), stamp):
             return op, (403, "BIOMETRIC_PROOF_REQUIRED")
-        counter = security.matching_counter(factor, code, stamp)
+        if smart:
+            if (challenge.get("id") != challenge_id or challenge.get("used")
+                    or challenge.get("enrollmentId") != factor.get("enrollmentVersion")
+                    or not challenge.get("expiresAt") or challenge["expiresAt"] <= stamp):
+                return op, (409, "SMART_OTP_CHALLENGE_EXPIRED")
+            message = "confirm:" + digest([uid, oid, op["payloadHash"], challenge_id])
+            counter = (factor.get("lastUsedCounter", -1) + 1
+                       if security.verify_smart_otp(factor, smart_pin, message, code) else None)
+        else:
+            counter = security.matching_counter(factor, code, stamp)
         if counter is None:
-            changes = dict(attempts=op["attempts"] + 1, reason="OTP_INVALID_OR_REPLAYED")
+            reason = "SMART_OTP_INVALID" if smart else "OTP_INVALID_OR_REPLAYED"
+            changes = dict(attempts=op["attempts"] + 1, reason=reason)
             if changes["attempts"] >= 5:
                 changes["state"] = "REJECTED"
             tx.update(ref, changes)
             if changes.get("state") == "REJECTED" and op["kind"] in services.KINDS:
                 tx.update(db.collection("orders").document(oid), dict(state="REJECTED", reason=changes["reason"]))
             tx.update(factor_ref, security.failed_factor(factor, stamp))
-            return dict(op, **changes), (422, "OTP_INVALID_OR_REPLAYED")
+            return dict(op, **changes), (422, reason)
         try:
             validate_movement(context, profile, uid)
         except HTTPException as error:
             return reject(error.detail)
+        if smart:
+            tx.update(challenge_ref, {"used": True})
         if op["kind"] == "EXTERNAL_TRANSFER":
             return hold_external(db, tx, op, context, profile, factor_ref, counter, proof_ref, stamp)
         if payload.get("paymentMethod") == "VNPAY":

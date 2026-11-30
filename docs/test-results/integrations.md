@@ -1,3 +1,5 @@
+> Chốt rà M6 ngày30/11: ca ảnh hưởng Smart OTP API37 PASS1/15,834giây; phần QUERYDR vẫn PARTIAL_PROVIDER_CAPABILITY_LIMIT. M3 dừng kiểm bổ sung theo user, skip không PASS. Các phần release/báo cáo chuyển M9 khi được giao, chưa triển khai M9.
+
 > Cập nhật19/11: bản đồ native/quyền/vị trí và HTTP tile đã kiểm trên emulator. Walking còn partial3/5, cổng chưa xác minh; QUERYDR không được hỗ trợ cho tài khoản dev theo phản hồi VNPay23/11; thiết bị riêng vẫn chờ. Xem phần bản đồ cuối tài liệu.
 
 # Kiểm thử dịch vụ tiện ích mô phỏng
@@ -281,3 +283,48 @@ Trên Android 17 và Android 13, kiểm thử có kiểm soát đã xác nhận 
 Một lượt gọi thật trên Android 17 trả lời đúng nội dung bằng tiếng Việt không dấu. Ca kiểm tiếng Việt có dấu ghi nhận lỗi. Lời nhắc hệ thống sau đó được điều chỉnh để yêu cầu đầy đủ dấu tiếng Việt.
 
 Sau khi sửa lời nhắc, lần kiểm lại trên Android 17 đạt đủ bốn lượt. Phản hồi giải thích mã xác thực có dấu tiếng Việt. Ba nút mở đúng hóa đơn điện, nạp điện thoại và lịch sử tháng 10 năm 2026. Toàn ca kéo dài 18,898 giây.
+
+## Hồi quy dịch vụ nội bộ với Smart OTP — 30/11/2026
+
+Kiểm trên API37 với Firebase Emulator cô lập: điện 325.000đ, nước 125.000đ, nạp điện thoại 50.000đ và hai vé phim INTERNAL tổng 180.000đ. Mỗi dịch vụ dùng chung luồng nhập PIN → hiện 6 số → bấm gửi: khi mã đang hiện số dư chưa đổi và chưa có history; gửi thành công ghi đúng số tiền; confirm lại cùng operation không trừ tiền lần hai. Có kiểm số điện thoại sai, khôi phục review hóa đơn điện sau recreation và đọc history SDK cuối đủ bốn giao dịch.
+
+Lượt đầu lỗi focus do System UI ANR trước giao dịch. Lượt sau điện đã qua các assertion, nhưng ca dừng ở điều hướng sang dịch vụ kế. Chỉ sửa bộ kiểm dùng nút Đổi dịch vụ; chạy tiếp nước/topup/vé trên cùng fixture, giữ giao dịch điện đã ghi: OK (1 test), 35,307 giây. Các lượt lỗi không tính PASS. Không sửa code nghiệp vụ hoặc dependency; build app/test đạt riêng, không dùng build làm bằng chứng runtime.
+
+Đối soát: đúng bốn giao dịch thành công, checking từ 1.000.000đ còn 320.000đ, quỹ dịch vụ 680.000đ, khoản giữ 0; ledger khớp số dư, các entry cân bằng, history chỉ chứa entry của owner. Hai hóa đơn PAID và số vé đã bán tăng đúng 2. Giữ KYC/proof, quyền truy cập và cơ chế atomic/idempotent đã kiểm trước. Lượt này không kiểm mới proof giá trị cao, camera/authenticator thật hoặc toàn bộ suite. Không chạy thêm API33 do chỉ thay test; kết quả Smart OTP chung API33 của luồng tiền được dẫn lại từ biên bản ngân hàng, không tính thành kiểm dịch vụ API33 mới.
+
+Các dịch vụ là mô phỏng, chưa kết nối EVN, đơn vị nước, nhà mạng hoặc rạp thật. Không gọi provider/AI thật; không dùng hoặc sửa số dư/KYC/Smart OTP khách hàng cloud, không dùng Samsung. Không mở rộng tích hợp khác; chưa commit, push hoặc deploy. Source, cấu hình và evidence được giữ local; runtime thử nghiệm được dừng sau kiểm.
+
+## Hồi quy chuyển DemoBank với Smart OTP — 30/11/2026
+
+Tái sử dụng hai ca kiểm Android hiện có trên API37, Firebase Emulator cô lập và DemoBank process/SQLite riêng. Không sửa code nghiệp vụ hay dependency. Giữ KYC/proof, quyền owner, HMAC và cơ chế tiền/outbox/ledger/history hiện có.
+
+| Ca kiểm | Kết quả mới |
+| --- | --- |
+| PIN → hiện mã → gửi | 1/1, 16,874 giây. Trước gửi: balance 1.000.000đ, reserved 0, chưa có history. Sau gửi: cùng operation PENDING_EXTERNAL, reserved 100.000đ; confirm lặp không giữ thêm tiền |
+| Force-stop/mở lại pending | 1/1, 6,262 giây. Cùng transferId và khoản giữ, recreation vẫn pending; không yêu cầu xác thực lần hai, chưa có entry tiền phía nhận |
+| Restart hai API, worker và result | 1/1, 7,467 giây. Giữ cùng Firestore/SQLite, bật worker, mở lại thấy SUCCEEDED; SDK/history đúng, confirm lặp không debit/hold lại |
+
+Đối soát cuối sau confirm lặp: đúng một external operation; sender 900.000đ, reserved 0; receiver 100.000đ với đúng một entry. Ledger bên gửi cân bằng và khớp số dư, history chỉ entry của owner, outbox DONE. DemoBank response được xác minh qua adapter HMAC hiện có.
+
+Một lượt đầu kiểm authorization đạt nhưng cleanup của test đăng xuất, xóa recovery trước bước mở lại. Lượt reopen đó lỗi và không tính PASS. Chạy lại đúng chuỗi với cờ giữ phiên có sẵn trên fixture mới, không reset tiền/factor cũ. Log lỗi giữ riêng. Build app/test cuối đạt sau sửa qualifier assert trong test; build không thay bằng chứng runtime.
+
+Không chạy suite rộng hoặc lặp lại E01–E04 backend đã có cho hash conflict, concurrency, timeout/mất response, từ chối và đối soát. Không chạy API33 mới do không sửa production; giữ baseline Smart OTP chung API33 trong biên bản ngân hàng và M5b API33 cũ, không coi là kết quả M5b Smart OTP API33 mới. Chưa kiểm mới proof giá trị cao hoặc release/thiết bị thật trong lượt này. DemoBank là đối tác mô phỏng; không gọi ngân hàng/provider/AI thật, không sửa số dư/KYC/Smart OTP cloud. Không mở mốc khác; chưa commit/push/deploy. Runtime thử nghiệm được dừng và evidence giữ local.
+
+
+### Chốt rà M6 với Smart OTP mới — 30/11/2026
+
+Đã đọc manifest hiện hành và bằng chứng M6/M4/M5 trước sửa. M6 có ảnh hưởng trực tiếp bởi UI PIN → hiện 6 số OTP → người dùng bấm gửi: Services/VerifyTransactionFragment dùng TransactionViewModel chung; confirm(PIN) chỉ tạo challenge và mã cục bộ, sendSmartOtp mới gọi confirm server. Server vẫn kiểm owner, KYC, binding/quote/amount, proof giá trị cao và Smart OTP/challenge trước nhánh authorize_vnpay. Challenge used, factor counter, order/transaction/history pending được chốt cùng transaction; nhánh VNPAY không ghi ledger/account hoặc giữ checking. Return/browser không được quyền chốt PAID. Không sửa production hoặc validator để bỏ qua điều kiện này.
+
+Ca m6MovieAuthorizePendingBrowserBack cũ dùng TOTP, nên đã tái sử dụng chính ca đó với cờ m6SmartOtp và helper enrollment/send hiện có. Chạy đúng một ca đại diện API37 trên Firebase Emulator demo-monebank-test mới, backend local8016, m6Browser=false. Không dùng KH A/B cloud/Samsung hoặc nhập secret provider thật. VNPay config chỉ là fixture giả; HTTP ngoài localhost bị chặn. KYC ảnh công khai được nộp/duyệt qua API như fixture M4/M5, không reset balance/factor của fixture cũ và không coi đây là mở lại nghiệm thu M3/camera/liveness.
+
+Kết quả: OK1test trong15,834giây (m6-smart-api37.log). PIN tạo/hiện mã thì operation server vẫn AWAITING_AUTH, chưa transaction/history, checking/reserved0. Chỉ sau bấm gửi mới PENDING_VNPAY. Confirm lặp cùng ID giữ pending, không tạo transaction/history lần hai. Đối soát cuối: một movie operation/order VNPAY90.000VND, owner test-customer, một history entries0, ledgerentries0, checking/reserved0, sold0, KYC APPROVED, factor SMART_OTP confirmed và challenge used=true. Chưa checkout/provider payment hoặc cấp vé; ảnh m6-smart-api37-pending.png đã xem, không có PIN/OTP. JSON đối soát m6-smart-reconciliation.local.json. Build app/test PASS1m33s; không chạy suite rộng hoặc lint lại vì chỉ đổi instrumentation. Cold boot151,978giây có SystemUI ANR; đã đóng popup được quan sát trước khi chạy nghiệp vụ, ca nghiệp vụ duy nhất PASS. Không gộp build/boot thành ca nghiệp vụ.
+
+Tái sử dụng, không chạy lại: bằng chứng PAY/IPN HTTPS thật và hai order PAID/FULFILLED19/11; browser/Back10,821giây; HTTPS Return→guard READY→cùng order/result44,261giây; pending/reopen/forged return và các adapter signature/merchant/ref/amount/currency/status/concurrency/late/atomic rollback đã ghi. Log integration69PASS là baseline module cũ, không mô tả thành69ca Smart OTP mới. M4/M5a/M5b đã kiểm Smart OTP chung; M6 chỉ bổ sung ranh giới authorize_vnpay riêng. Không chạy thêm API33 vì không sửa production; dẫn lại baseline Smart OTP chung API33 của M4 và M6 API33 cũ, không gọi đó là ca M6 Smart OTP API33 mới. Proof giá trị cao/KYC/owner/race vẫn giữ guard và bằng chứng cũ; không nhận ca90.000đ là kiểm mới proof/camera hoặc mọi race.
+
+Chốt phạm vi đồ án: rà ảnh hưởng Smart OTP M6 đã hoàn tất, không còn lỗi trực tiếp chặn cần sửa trong lượt này. QUERYDR giữ nguyên PARTIAL_PROVIDER_CAPABILITY_LIMIT: phản hồi hỗ trợ VNPay23/11 xác nhận thông tin test tự đăng ký không hỗ trợ query/refund. Không đánh M6/R18 toàn bộ PASS, không gọi lại QUERYDR, thanh toán thêm hoặc tạo merchant để tìm cách vượt giới hạn. Các ca FAIL/SKIP lịch sử được giữ nguyên; M3 dừng kiểm bổ sung theo quyết định user30/11, không mở lại và không tính ca bỏ qua là PASS. Không tự biến các ca M3 đã dừng thành yêu cầu bắt buộc tại M9.
+
+Chuyển sang M9 khi được giao riêng: đối chiếu báo cáo/ảnh/video/APK release với UI Smart OTP hiện hành và lịch sử bằng chứng PAY/IPN/Return; ghi rõ vé/catalog mô phỏng, không trừ checking khi VNPAY, pending không đồng nghĩa thất bại, PAID chưa fulfillment phải cần xử lý/chưa refund. Tổng hợp hồi quy release/tương thích trên bộ nộp theo mức ảnh hưởng, tái sử dụng bằng chứng hiện có để tiết kiệm quota; không tự gọi provider/AI, bắt Samsung hoặc chạy lại toàn bộ M6. Giữ giới hạn QUERYDR trong báo cáo, không mở kinh doanh/query/refund nếu user chưa giao và chưa có quyền provider hỗ trợ. M9 chưa triển khai trong lượt này.
+
+Snapshot fixture Smart OTP riêng: AI-chat/runtime/m6-smart-closeout-final; snapshot thanh toán thật m6-next-final và bằng chứng cũ không bị ghi đè. Đã dừng đúng backend/Firebase/API37 của lượt này sau export; không chạm runtime demo khác. Không sửa dữ liệu/số dư/KYC/Smart OTP KH A/B cloud. Chưa commit/push/deploy hoặc mở mốc sau. Kiểm dọn listener và audit cuối ghi riêng.
+
+Xác minh dọn/chốt cuối30/11 cho M6: không còn PID backend/Firebase/AVD đã lưu hoặc listener8016/8080/9099/4400/4500/9150 của lượt kiểm. Không có HTTP ngoài bị chặn, không có provider/AI thật. Audit164candidatePASS/findingsrỗng; diffcheckPASS/indexrỗng. Snapshot riêng và ảnh pending đã lưu/kiểm; source/cấu hình/bằng chứng local giữ nguyên. Dừng sau M6; chưa triển khai M9, commit, push hoặc deploy.

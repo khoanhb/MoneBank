@@ -431,6 +431,130 @@ def test_high_value_proof_binding_and_atomic_consume(bank, clock, monkeypatch):
     assert ref.get().to_dict()["consumedAt"] == clock[0]
 
 
+@pytest.fixture
+def smart_device(bank, clock, monkeypatch):
+    import hmac
+
+    monkeypatch.setenv("SMART_OTP_ENABLED", "true")
+    monkeypatch.setenv("SMART_OTP_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    db, uid, *_ = bank
+    user = dict(uid=uid, role="CUSTOMER", auth_time=clock[0].timestamp())
+    pin = "031426"
+    setup = security.enroll_smart_otp(db, user, pin)
+
+    def code(message):
+        tag = hmac.digest(bytes.fromhex(setup["deviceSecret"]), message.encode("ascii"), "sha256")
+        return f"{int.from_bytes(tag[:4], 'big') % 1_000_000:06d}"
+
+    with pytest.raises(HTTPException, match="SMART_OTP_INVALID"):
+        expected = code("activate:" + setup["enrollmentId"])
+        wrong = "000000" if expected != "000000" else "000001"
+        security.activate_smart_otp(db, user, setup["enrollmentId"], wrong)
+    assert security.activate_smart_otp(
+        db, user, setup["enrollmentId"], code("activate:" + setup["enrollmentId"])
+    ) == {"confirmed": True}
+    assert security.smart_status(db, uid) == {"enabled": True, "confirmed": True, "legacyActive": False,
+                                               "enrollmentId": setup["enrollmentId"]}
+    with pytest.raises(HTTPException, match="SMART_OTP_REPLACEMENT_REQUIRES_VERIFICATION"):
+        security.enroll_smart_otp(db, user, pin)
+    return pin, code
+
+
+def test_smart_otp_challenge_wrong_pin_expiry_replay_and_lock(bank, clock, smart_device):
+    db, uid, other, _, _, _ = bank
+    pin, code = smart_device
+    op = intent(bank)
+    oid = op["id"]
+    with pytest.raises(HTTPException, match="OPERATION_NOT_FOUND"):
+        service.smart_otp_challenge(db, other, oid)
+    challenge = service.smart_otp_challenge(db, uid, oid)
+    assert challenge["expiresAt"] == db.document(f"operations/{oid}/authorization/smartOtp").get().get("expiresAt")
+    assert challenge["expiresAt"] <= op["expiresAt"]
+    other_op = intent(bank)
+
+    def confirm(target, ch, entered):
+        return service.confirm(db, uid, target, code(ch["message"]), smart_pin=entered,
+                               challenge_id=ch["challengeId"])
+
+    with pytest.raises(HTTPException, match="SMART_OTP_REQUIRED"):
+        service.confirm(db, uid, oid, "000000")
+    with pytest.raises(HTTPException, match="SMART_OTP_CHALLENGE_EXPIRED"):
+        confirm(other_op["id"], challenge, pin)
+    with pytest.raises(HTTPException, match="SMART_OTP_INVALID"):
+        confirm(oid, challenge, "000000")
+    assert balances(bank) == [1_000_000, 200_000]
+    clock[0] += timedelta(seconds=91)
+    with pytest.raises(HTTPException, match="SMART_OTP_CHALLENGE_EXPIRED"):
+        confirm(oid, challenge, pin)
+    fresh = service.smart_otp_challenge(db, uid, oid)
+    assert confirm(oid, fresh, pin)["state"] == "SUCCEEDED"
+    assert confirm(oid, fresh, pin)["state"] == "SUCCEEDED"
+    assert balances(bank) == [900_000, 300_000]
+    consumed = db.document(f"operations/{oid}/authorization/smartOtp").get().to_dict()
+    assert consumed["used"] is True
+    lock_challenge = service.smart_otp_challenge(db, uid, other_op["id"])
+    for _ in range(5):
+        with pytest.raises(HTTPException, match="SMART_OTP_INVALID"):
+            confirm(other_op["id"], lock_challenge, "000000")
+    with pytest.raises(HTTPException, match="SMART_OTP_LOCKED"):
+        service.smart_otp_challenge(db, uid, intent(bank)["id"])
+    assert balances(bank) == [900_000, 300_000]
+
+
+def test_smart_otp_migration_preserves_totp_until_device_activates(bank, clock, monkeypatch):
+    import hmac
+
+    db, uid, *_ = bank
+    totp = active(bank, clock)
+    clock[0] += timedelta(seconds=30)
+    user = dict(uid=uid, role="CUSTOMER", auth_time=clock[0].timestamp())
+    monkeypatch.setenv("SMART_OTP_ENABLED", "true")
+    monkeypatch.setenv("SMART_OTP_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    pin, old_code = "031426", totp.at(clock[0])
+    with pytest.raises(HTTPException, match="SMART_OTP_REPLACEMENT_REQUIRES_VERIFICATION"):
+        security.enroll_smart_otp(db, user, pin)
+    first = security.enroll_smart_otp(db, user, pin, old_code)
+    assert security.smart_status(db, uid)["legacyActive"]
+    with pytest.raises(HTTPException, match="OTP_INVALID_OR_REPLAYED"):
+        security.enroll_smart_otp(db, user, pin, old_code)
+    clock[0] += timedelta(seconds=31)
+    replacement = security.enroll_smart_otp(db, user, pin, totp.at(clock[0]))
+
+    def activate(setup):
+        enrollment_id = setup["enrollmentId"]
+        tag = hmac.digest(bytes.fromhex(setup["deviceSecret"]),
+                          ("activate:" + enrollment_id).encode("ascii"), "sha256")
+        code = f"{int.from_bytes(tag[:4], 'big') % 1_000_000:06d}"
+        return security.activate_smart_otp(db, user, enrollment_id, code)
+
+    with pytest.raises(HTTPException, match="SMART_OTP_ENROLLMENT_INVALID"):
+        activate(first)
+    assert activate(replacement) == {"confirmed": True}
+    assert security.smart_status(db, uid)["confirmed"]
+    assert "encryptedTotpSecret" not in db.document(f"securityFactors/{uid}").get().to_dict()
+    op = intent(bank)
+    with pytest.raises(HTTPException, match="SMART_OTP_REQUIRED"):
+        service.confirm(db, uid, op["id"], totp.at(clock[0]))
+
+
+def test_smart_otp_large_transfer_still_requires_bound_proof(bank, clock, smart_device):
+    db, uid, _, source, _, _ = bank
+    pin, code = smart_device
+    db.collection("accounts").document(source).update({"balanceVnd": 20_000_000})
+    op = intent(bank, amountVnd=11_000_000)
+    challenge = service.smart_otp_challenge(db, uid, op["id"])
+    args = {"smart_pin": pin, "challenge_id": challenge["challengeId"]}
+    with pytest.raises(HTTPException, match="BIOMETRIC_PROOF_REQUIRED"):
+        service.confirm(db, uid, op["id"], code(challenge["message"]), **args)
+    assert balances(bank) == [20_000_000, 200_000]
+    proof = db.collection("biometricProofs").document(uuid4().hex)
+    proof.set(dict(ownerUid=uid, operationId=op["id"], payloadHash=op["payloadHash"],
+                   kycVersion=1, expiresAt=clock[0] + timedelta(minutes=2), consumedAt=None))
+    assert service.confirm(db, uid, op["id"], code(challenge["message"]), proof.id, **args)["state"] == "SUCCEEDED"
+    assert balances(bank) == [9_000_000, 11_200_000]
+    assert proof.get().to_dict()["consumedAt"] == clock[0]
+
+
 def test_rate_limit_uid_and_ip(bank, clock):
     db, uid, *_ = bank
     peer = "peer-" + uuid4().hex

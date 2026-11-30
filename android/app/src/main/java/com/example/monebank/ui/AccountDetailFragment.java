@@ -94,6 +94,56 @@ public final class AccountDetailFragment extends Fragment {
         return binding.getRoot();
     }
 
+    private void bindSchedule(org.json.JSONObject product) {
+        binding.scheduleRows.removeAllViews();
+        binding.nextPayment.setVisibility(View.GONE);
+        if (product == null) return;
+        org.json.JSONArray months = product.optJSONArray("monthlyInterest");
+        if (months != null && months.length() > 0)
+            scheduleRow("Lãi dự kiến theo tháng", "Không nhập gốc. Làm tròn từng dòng có thể lệch tổng cả kỳ.");
+        for (int i = 0; months != null && i < months.length(); i++) {
+            org.json.JSONObject row = months.optJSONObject(i);
+            if (row != null) scheduleRow(row.optString("month") + " · " + row.optInt("days") + " ngày",
+                    scheduleAmount(row, "projectedInterestVnd"));
+        }
+        org.json.JSONArray posted = product.optJSONArray("interestPostings");
+        for (int i = 0; posted != null && i < posted.length(); i++) {
+            org.json.JSONObject row = posted.optJSONObject(i);
+            if (row != null) scheduleRow("Đã hạch toán · " + row.optString("month"), scheduleAmount(row, "postedInterestVnd"));
+        }
+        org.json.JSONArray installments = product.optJSONArray("installments");
+        for (int i = 0; installments != null && i < installments.length(); i++) {
+            org.json.JSONObject row = installments.optJSONObject(i);
+            if (row == null) continue;
+            String date = row.optString("dueOn");
+            String total = scheduleAmount(row, "totalVnd");
+            if (binding.nextPayment.getVisibility() == View.GONE && !"PAID".equals(row.optString("status"))) {
+                binding.nextPayment.setText("Kỳ chưa trả gần nhất · " + date + "\n" + total);
+                binding.nextPayment.setVisibility(View.VISIBLE);
+            }
+            scheduleRow("Kỳ " + row.optInt("sequence") + " · " + date,
+                    "Gốc " + scheduleAmount(row, "principalVnd") + " · Lãi " + scheduleAmount(row, "interestVnd") +
+                            "\nTổng kỳ này " + total);
+        }
+    }
+
+    private String scheduleAmount(org.json.JSONObject row, String key) {
+        return row.isNull(key) ? getString(R.string.no_value) :
+                com.example.monebank.common.MoneyFormatter.vnd(row.optLong(key));
+    }
+
+    private void scheduleRow(String title, String value) {
+        android.widget.TextView label = new android.widget.TextView(binding.scheduleRows.getContext());
+        label.setTextAppearance(R.style.Text_MoneBank_Section);
+        label.setPadding(0, getResources().getDimensionPixelSize(R.dimen.space_12), 0, 0);
+        label.setText(title);
+        binding.scheduleRows.addView(label);
+        android.widget.TextView detail = new android.widget.TextView(binding.scheduleRows.getContext());
+        detail.setTextAppearance(R.style.Text_MoneBank_Body);
+        detail.setText(value);
+        binding.scheduleRows.addView(detail);
+    }
+
     @Override
     public void onViewCreated(View view, Bundle saved) {
         AccountViewModel model = new ViewModelProvider(this).get(AccountViewModel.class);
@@ -129,10 +179,12 @@ public final class AccountDetailFragment extends Fragment {
                             )
                     );
                     binding.tvTitle.setText(AccountAdapter.typeLabel(type));
+                    binding.balanceCard.setCardBackgroundColor(androidx.core.content.ContextCompat.getColor(
+                            requireContext(), AccountAdapter.surfaceColor(type)));
                     binding.tvType.setText(AccountAdapter.typeLabel(type));
                     binding.tvNumber.setText(data.optString("accountNumber"));
                     AccountAdapter.bindStatus(binding.tvStatus, data.optString("status"));
-                    binding.tvAmountLabel.setText(AccountAdapter.amountLabel(type));
+                    binding.tvAmountLabel.setText(AccountAdapter.amountLabel(data));
                     binding.tvAmount.setText(AccountAdapter.amount(requireContext(), data));
                     binding.balanceCard.setVisibility(View.VISIBLE);
                     binding.infoCard.setVisibility(View.VISIBLE);
@@ -140,6 +192,7 @@ public final class AccountDetailFragment extends Fragment {
                             "CHECKING".equals(type) ? View.GONE : View.VISIBLE
                     );
                     binding.tvProduct.setText(com.example.monebank.model.BankAccount.productDescription(data));
+                    bindSchedule(data.optJSONObject("product"));
 
                 }
         );

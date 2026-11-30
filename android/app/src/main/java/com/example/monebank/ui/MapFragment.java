@@ -14,7 +14,9 @@ import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
+import android.widget.TextView;
+
+import com.example.monebank.R;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.ContextCompat;
@@ -177,7 +179,7 @@ public final class MapFragment extends Fragment {
         model.invalidateLocation();
         boolean fine = ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         String provider = fine && locations.isProviderEnabled(LocationManager.GPS_PROVIDER) ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
-        if (!locations.isProviderEnabled(provider)) { binding.tvLocation.setText("Không có provider vị trí đang bật. Kiểm tra GPS/mạng."); return; }
+        if (!locations.isProviderEnabled(provider)) { binding.tvLocation.setText("Dịch vụ vị trí đang tắt. Kiểm tra GPS và mạng."); return; }
         binding.tvLocation.setText("Đang lấy vị trí mới…");
         int generation = ++fixGeneration;
         listener = new LocationListener() {
@@ -194,7 +196,7 @@ public final class MapFragment extends Fragment {
         try {
             locations.requestLocationUpdates(provider, 0, 0, listener, Looper.getMainLooper());
             handler.postDelayed(fixTimeout, 15000);
-        } catch (SecurityException | IllegalArgumentException error) { cancelFix(); binding.tvLocation.setText("Không lấy được vị trí. Kiểm quyền và provider."); }
+        } catch (SecurityException | IllegalArgumentException error) { cancelFix(); binding.tvLocation.setText("Không lấy được vị trí. Kiểm tra quyền và cài đặt vị trí."); }
     }
     private void cancelFix() {
         fixGeneration++; handler.removeCallbacks(fixTimeout);
@@ -215,8 +217,16 @@ public final class MapFragment extends Fragment {
             JSONArray routes = result == null ? new JSONArray() : result.optJSONArray("routes");
             for (Branch branch : model.branches.getValue()) {
                 points.put(point(branch.longitude, branch.latitude, branch.name));
-                Button item = new Button(binding.getRoot().getContext());
-                String text = branch.name + (branch.entranceVerified ? " · Cổng đã xác minh" : " · Chưa xác minh cổng");
+                TextView item = new TextView(binding.getRoot().getContext());
+                item.setTextAppearance(R.style.Text_MoneBank_Body);
+                int padding = getResources().getDimensionPixelSize(R.dimen.space_12);
+                item.setPadding(padding, padding, padding, padding);
+                item.setMinHeight(Math.round(48 * getResources().getDisplayMetrics().density));
+                android.util.TypedValue highlight = new android.util.TypedValue();
+                if (item.getContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackground, highlight, true))
+                    item.setBackgroundResource(highlight.resourceId);
+                item.setFocusable(true);
+                String text = branch.name + (branch.entranceVerified ? "\nCổng đã xác minh" : "\nChưa xác minh cổng");
                 if (routes != null) for (int i = 0; i < routes.length(); i++) {
                     JSONObject route = routes.getJSONObject(i);
                     if (branch.id.equals(route.optString("branchId"))) text += " · " + Math.round(route.optDouble("distanceMetres")) + " m / " + Math.round(route.optDouble("durationSeconds") / 60) + " phút";
@@ -224,7 +234,7 @@ public final class MapFragment extends Fragment {
                 item.setText(text);
                 item.setOnClickListener(v -> {
                     if (map != null) map.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(branch.latitude, branch.longitude), 17));
-                    binding.tvStatus.setText(branch.name + "\n" + branch.address + "\n" + branch.source + (branch.entranceVerified ? "" : "\nChưa xác minh cổng vào/quyền đi bộ thực tế."));
+                    binding.tvStatus.setText(branch.name + "\n" + branch.address + (branch.entranceVerified ? "" : "\nChưa xác minh cổng vào/quyền đi bộ thực tế."));
                 });
                 binding.branchList.addView(item);
             }

@@ -57,6 +57,10 @@ android {
 
 dependencies {
     implementation(libs.exifinterface)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.mlkit.face)
     implementation(libs.lifecycle.viewmodel)
     implementation(libs.lifecycle.livedata)
     implementation(libs.navigation.fragment)

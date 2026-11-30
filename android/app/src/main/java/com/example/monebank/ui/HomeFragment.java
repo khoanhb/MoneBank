@@ -32,12 +32,21 @@ public final class HomeFragment extends Fragment {
     @Override
     public void onViewCreated(View view, Bundle savedState) {
         AccountViewModel accounts = new ViewModelProvider(this).get(AccountViewModel.class);
+        android.content.res.Configuration config = getResources().getConfiguration();
+        if (config.fontScale > 1.3f || config.screenWidthDp < 340) {
+            binding.shortcuts.setOrientation(android.widget.LinearLayout.VERTICAL);
+            for (int i = 0; i < binding.shortcuts.getChildCount(); i++) {
+                View shortcut = binding.shortcuts.getChildAt(i);
+                shortcut.setLayoutParams(new android.widget.LinearLayout.LayoutParams(-1, -2));
+            }
+        }
         binding.btnTransfer.setOnClickListener(
                 v -> NavHostFragment.findNavController(this).navigate(
                         R.id.transferFragment
                 )
         );
         binding.btnRefresh.setOnClickListener(v -> accounts.load(null));
+        binding.btnMap.setOnClickListener(v -> NavHostFragment.findNavController(this).navigate(R.id.mapFragment));
         binding.btnChat.setOnClickListener(v -> NavHostFragment.findNavController(this).navigate(R.id.chatFragment));
         accounts.data.observe(
                 getViewLifecycleOwner(),
@@ -49,6 +58,7 @@ public final class HomeFragment extends Fragment {
                             )
                     );
                     binding.accountsList.removeAllViews();
+                    binding.otherAccounts.removeAllViews();
                     if (data == null) return;
                     JSONArray rows = data.optJSONArray("accounts");
                     binding.tvContent.setVisibility(
@@ -59,7 +69,7 @@ public final class HomeFragment extends Fragment {
                                     R.string.home_shell
                     );
                     if (rows != null) AccountAdapter.render(
-                            binding.accountsList,
+                            binding.accountsList, binding.otherAccounts,
                             rows,
                             id -> {
                                 Bundle args = new Bundle();
@@ -80,6 +90,7 @@ public final class HomeFragment extends Fragment {
                         binding.tvContent.setVisibility(View.VISIBLE);
                         binding.tvContent.setText(R.string.bank_loading);
                         binding.accountsList.removeAllViews();
+                    binding.otherAccounts.removeAllViews();
                     }
                 }
         );

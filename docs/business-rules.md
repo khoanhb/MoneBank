@@ -110,3 +110,18 @@ UI Transfer chọn MONEBANK hoặc DEMOBANK trên cùng form, review/Verify/resu
 - Return/deep link chỉ điều hướng/hiển thị và tra server; không có quyền ghi PAID. IPN/QUERYDR đã kiểm chữ ký/merchant/ref/amount/VND/status và binding mới vào settlement transaction. IPN duplicate/đồng thời không ghi sold/history lần hai. Commit không rõ trả99 để provider retry, không ACK thành công trước khi commit.
 - PAY callback không bắt buộc CurrCode trong đặc tả; ràng buộc VND từ order và signed checkout, từ chối currency mâu thuẫn. QUERYDR chỉ do owner, tối thiểu5phút mỗi đơn, không tự refund hoặc tự replay checkout.
 - PAID_REVIEW hiển thị đã trả nhưng cần xử lý cấp vé; lịch sử không giả thành công cấp vé. Không có API refund, quy trình xử lý thủ công được giữ ngoài phạm vi tự động.
+
+
+### Cập nhật KYC đã duyệt
+
+Khách hàng đang ACTIVE và KYC APPROVED có thể bắt đầu cập nhật KYC qua /api/v1/kyc/renew với phiên đăng nhập trong 5 phút, version hiện hành, requestId và lý do. Mở case mới NOT_SUBMITTED và tăng kycVersion cùng users/clientProfiles/audit trong một transaction; giữ case/evidence cũ. Không ghi đè evidence, không đổi số dư, reserved, trạng thái tài khoản, factor hoặc lịch sử tiền. Trong lúc chưa được duyệt lại, giao dịch tiền bị chặn bởi kiểm KYC phía server; proof phiên bản cũ không hợp lệ. Khách hàng chụp/nộp lại, nhân viên xem ảnh và duyệt case mới theo quy trình bình thường. Case mới liên kết previousCaseId. Retry cùng requestId trả case hiện hành, không lùi trạng thái; payload khác, version cũ hoặc request đồng thời thứ hai bị từ chối. Không có tự duyệt và không có đường sửa trực tiếp số dư/KYC cho demo.
+
+
+### Đổi thiết bị Smart OTP
+
+Khách hàng có Smart OTP confirmed có thể mở phiên đổi thiết bị sau đăng nhập gần đây, nhập đúng PIN hiện tại và đáp ứng KYC APPROVED. Pending khóa mới gắn enrollment cũ, KYC case/version và thời hạn 5 phút; khóa cũ còn hoạt động đến khi hoàn tất. Máy mới lưu khóa chờ vào Android Keystore, chứng minh giữ khóa đó bằng HMAC cho replacementId và gửi selfie để server đối chiếu KYC. Thay factor và audit trong một transaction, không sửa số dư, reserved, KYC hoặc lịch sử tiền. Giữ PIN hiện tại, vô hiệu khóa và challenge theo enrollment cũ sau thành công. RequestId lặp cùng phiên phải idempotent; phiên bị thay/hết hạn hoặc đổi KYC bị từ chối. Sai PIN hoặc mã xác minh áp dụng attempts/lockout. App kiểm enrollmentId server khớp metadata khóa active trên máy, tránh gửi xác nhận từ khóa cũ. Mất phản hồi sau kích hoạt được phục hồi từ khóa chờ cùng enrollmentId, không xuất/copy khóa của máy cũ.
+
+
+### Hiển thị và gửi Smart OTP theo lựa chọn người dùng
+
+Sau review và proof khuôn mặt nếu cần, khách hàng nhập PIN để tạo Smart OTP. App hiển thị 6 số và thời gian còn lại, chưa gọi confirm/ghi tiền cho đến khi người dùng bấm Gửi Smart OTP và xác nhận. Lúc gửi, server kiểm PIN, mã HMAC của challenge gắn UID/operation/payload/enrollment, KYC/proof và các điều kiện ghi sổ như trước. Challenge có hạn tối đa 90 giây, không vượt hạn operation; API trả đúng expiresAt đã lưu. Mã và PIN chỉ ở bộ nhớ phiên xác nhận, không ghi log/SharedPreferences/SavedState; xóa khi rời màn, xoay, đăng xuất, hết hạn hoặc gửi xong. Mở lại giữ cùng operation nhưng nhập lại PIN để tạo mã mới. Mã mới thay challenge cũ; chưa bấm gửi thì không tạo bút toán tiền.
